@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+# Python
+__pycache__/
+*.pyc
+.venv/
+# Build output
+dist/
+build/
+*.egg-info/
+*.zip
+# Local data stores & archives (never commit user conversation/memory data)
+queue/
+archives/
+captured/
+_raw/
+_attachments/
+*.captured.json
+# Env / secrets
+.env
+.env.*
+.envrc
+*.token
+*.key
+*.pem
+*.p12
+*.pfx
+credentials.json
+secrets.json
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
+.idea/
+.vscode/
+# Local agent and project-governance state
+.claude/
+.agents/
+.codex/
+.audit/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+AUDIT*.md
+*hook-findings*
+# Databases & exported artifacts
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+*.jsonl
+*.pdf
+*.docx
+*.pptx
+*.xlsx
+*.xls
+*.bib
+*.ris
+*.rdf

@@ -1,0 +1,57 @@
+# Lydite — zero-dependency packaging.
+# CORE VALUE: ZERO third-party runtime dependencies (pure Python >= 3.11 stdlib +
+# SQLite >= 3.34 FTS5 trigram).
+#
+# User memory data lives outside the package under $LYDITE_HOME
+# (default: ~/.local/share/lydite on macOS/Linux, %LOCALAPPDATA%/Lydite on Windows).
+# The optional browser exporter under browser-capture/ is an independent,
+# manually invoked Manifest V3 extension outside the Python wheel.
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lydite"
+version = "0.1.0"
+description = "Local-first, anchor-verified memory kernel and MCP server for AI coding agents."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+license = { text = "MIT" }
+keywords = [
+    "ai",
+    "agent-memory",
+    "mcp",
+    "local-first",
+    "sqlite",
+    "claude-code",
+    "codex",
+    "verification",
+]
+classifiers = [
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Environment :: Console",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Repository = "https://github.com/foxsplendid/Lydite"
+
+[project.scripts]
+lyd = "lydite.cli:main"
+
+[tool.setuptools]
+packages = ["lydite"]
+
+[tool.lydite]
+min_sqlite = "3.34"
+test_cmd = "python -m unittest discover -s tests"
+
+[tool.uv]
+required-version = ">=0.11.16"
+python-preference = "only-managed"

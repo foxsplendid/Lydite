@@ -1,0 +1,15 @@
+Lydite public source snapshot
+Copyright (c) 2026 foxsplendid
+
+This snapshot distributes the MIT-licensed Lydite Python package (`lydite` / `lyd`),
+documentation, agent Skill definition, synthetic evaluation benchmarks, and the
+independently implemented optional browser exporter (`Lydite Capture`) under
+`browser-capture/`.
+
+The browser exporter contains no vendored JavaScript or third-party runtime
+library. Its deterministic package carries LICENSE and NOTICE. ChatGPT, Claude,
+Chrome, and Edge are trademarks of their respective owners; this project is not
+affiliated with or endorsed by them. Provider internal APIs are undocumented and
+may change.
+
+The installed Python package has zero third-party runtime dependencies.

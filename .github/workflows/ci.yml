@@ -1,0 +1,67 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  test:
+    name: Core kernel (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            python-version: "3.11"
+          - os: ubuntu-latest
+            python-version: "3.12"
+          - os: macos-latest
+            python-version: "3.12"
+          - os: windows-latest
+            python-version: "3.12"
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Verify SQLite version (FTS5 trigram requires >= 3.34)
+        run: python -c "import sqlite3; print('sqlite', sqlite3.sqlite_version)"
+      - name: Editable install (validates packaging and `lyd` entrypoint)
+        run: pip install --no-deps -e .
+      - name: Byte-compile package, eval, and tests
+        run: python -m compileall -q lydite eval tests
+      - name: Validate public clean-room tree boundary
+        run: python tools/check_public_tree.py
+      - name: Smoke `lyd` CLI and `lyd doctor`
+        run: |
+          lyd --help
+          lyd doctor --json
+      - name: Run unit, E2E, and evaluation tests
+        run: python -m unittest discover -s tests -v
+
+  extension:
+    name: Lydite Capture extension (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+      - name: Validate clean-room extension boundary
+        run: python -B browser-capture/tests/test_extension.py

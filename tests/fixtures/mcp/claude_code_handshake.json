@@ -1,0 +1,43 @@
+{
+  "client": "claude-code",
+  "cli_version": "2.1.252",
+  "recorded_on": "2026-11-22",
+  "transport": "ndjson",
+  "sanitized": true,
+  "requests": [
+    {
+      "jsonrpc": "2.0",
+      "id": 0,
+      "method": "initialize",
+      "params": {
+        "protocolVersion": "2025-11-25",
+        "capabilities": {
+          "roots": {
+            "listChanged": true
+          },
+          "elicitation": {}
+        },
+        "clientInfo": {
+          "name": "claude-code",
+          "title": "Claude Code",
+          "version": "2.1.252",
+          "description": "Anthropic's agentic coding tool",
+          "websiteUrl": "https://claude.com/claude-code"
+        }
+      }
+    },
+    {
+      "jsonrpc": "2.0",
+      "method": "notifications/initialized"
+    },
+    {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/list"
+    }
+  ],
+  "observed_notes": {
+    "handshake_protocol_version": "2025-11-25",
+    "session_start_probe": "SessionStart:startup hook executed cleanly and captured 1,318 and 5,929 Chinese chars (14,075 UTF-8 bytes) verbatim with exit_code=0."
+  }
+}
