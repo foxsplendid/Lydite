@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 from collections import deque
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 from lydite import entry_schema as ES
 from lydite import invalidation, redact, store
@@ -205,7 +205,7 @@ def resolve_editor(env: dict[str, str] | None = None) -> list[str]:
         tokens = _split_windows_cmd(raw)
         if tokens:
             exe = tokens[0]
-            if not Path(exe).suffix and os.sep not in exe and "/" not in exe:
+            if not PureWindowsPath(exe).suffix and "\\" not in exe and "/" not in exe:
                 found = shutil.which(exe)
                 if found:
                     tokens[0] = found

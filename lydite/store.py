@@ -443,9 +443,35 @@ def _normalize_macos_system_prefix(path: Path) -> Path:
     return path
 
 
+def _expand_windows_8dot3_no_reparse(path: Path) -> Path:
+    """Expand Windows 8.3 short path segments (e.g. RUNNER~1) when no symlinks/reparse points exist."""
+    if os.name != "nt" or "~" not in str(path):
+        return path
+    parts = path.parts
+    if not parts:
+        return path
+    cur = Path(parts[0])
+    idx = 1
+    while idx < len(parts):
+        nxt = cur / parts[idx]
+        if _is_reparse_or_symlink(nxt):
+            return path
+        if not nxt.exists():
+            break
+        cur = nxt
+        idx += 1
+    try:
+        resolved_prefix = cur.resolve(strict=True)
+    except OSError:
+        return path
+    if idx < len(parts):
+        return Path(resolved_prefix, *parts[idx:])
+    return resolved_prefix
+
+
 def _match_root_prefix(cand_path: Path, registered_roots: list[str]) -> tuple[Path, tuple[str, ...]] | None:
     """Return `(matched_root_base_in_cand, remaining_parts)` using path-part counts without string slicing."""
-    cand_path = _normalize_macos_system_prefix(cand_path)
+    cand_path = _expand_windows_8dot3_no_reparse(_normalize_macos_system_prefix(cand_path))
     cand_parts = cand_path.parts
     cand_keys = [_part_key(p) for p in cand_parts]
     best: tuple[int, Path, tuple[str, ...]] | None = None

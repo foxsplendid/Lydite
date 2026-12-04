@@ -60,8 +60,7 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: "3.12"
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: "22"
+      - name: Verify preinstalled Node.js runtime
+        run: node --version
       - name: Validate clean-room extension boundary
         run: python -B browser-capture/tests/test_extension.py
