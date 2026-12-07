@@ -1,79 +1,185 @@
-# Lydite
+<div align="center">
+  <img src="docs/assets/logo-mark.svg" width="112" height="112" alt="Lydite Memory Vault Mark" />
+  <h1>Lydite</h1>
+  <p><strong>The Touchstone for AI Agent Memory — Anchor-Verified, Anti-Laundering, Local-First.</strong></p>
 
-[![CI](https://github.com/foxsplendid/Lydite/actions/workflows/ci.yml/badge.svg)](https://github.com/foxsplendid/Lydite/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+  <p>
+    <a href="https://pypi.org/project/lydite/"><img src="https://img.shields.io/pypi/v/lydite?color=d97706&label=PyPI" alt="PyPI version" /></a>
+    <a href="https://github.com/foxsplendid/Lydite/actions/workflows/ci.yml"><img src="https://github.com/foxsplendid/Lydite/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+    <img src="https://img.shields.io/badge/python-3.11%2B%20%7C%20zero--deps-0d9488" alt="Python 3.11+ | Zero Dependencies" />
+    <img src="https://img.shields.io/badge/protocol-MCP%20stdio-2563eb" alt="MCP Stdio" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-238636" alt="MIT License" /></a>
+  </p>
 
-[中文文档](README.zh.md) · [User Guide](docs/USER_GUIDE.md) · [Overview](docs/OVERVIEW.md) · [Privacy](docs/PRIVACY.md)
+  <p>
+    <a href="README.md"><strong>English</strong></a> ·
+    <a href="README.zh.md">简体中文</a> ·
+    <a href="docs/USER_GUIDE.md">User Guide</a> ·
+    <a href="docs/OVERVIEW.md">Architecture</a> ·
+    <a href="browser-capture/README.md">Browser Capture</a> ·
+    <a href="docs/PRIVACY.md">Privacy</a>
+  </p>
+</div>
 
-**Lydite** (*Lydian stone*, the siliceous black touchstone used by goldsmiths to separate real gold from counterfeits) is a local-first, anchor-verified memory kernel and MCP server for AI coding agents (`claude`, `codex`, and any MCP-compatible host).
+---
 
-Instead of letting agents silently consolidate unverified guesses or external prompt injections into long-term memory ("memory laundering"), Lydite binds **6 structured memory kinds** (`state`, `decision`, `fact`, `preference`, `todo`, `procedure`) to **4 epistemic origins** (`user_stated`, `tool_verified`, `agent_inferred`, `external_doc`), enforces repository file anchors and bi-temporal validity, and injects only confirmed, non-drifted context.
+**Lydite** (*Lydian stone*, the siliceous black touchstone goldsmiths rub metal against to separate pure gold from counterfeits) is a local-first memory verification kernel and MCP server for AI coding agents (**Claude Code**, **Codex CLI**, **Antigravity**, **Cursor**, and any MCP-compatible host).
 
-![Lydite touchstone memory loop](docs/assets/lydite-loop.svg)
+Most agent memory layers silently summarize sessions into flat Markdown or vector stores—allowing unvetted external snippets to masquerade as user rules (**memory laundering**) and serving obsolete facts long after code is refactored (**silent code drift**). Lydite solves both with epistemic origin clamping, SHA-1 repository file anchors, and lock-free SQLite WAL recall—with **zero third-party Python dependencies**.
 
-## Why Lydite?
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/benchmark-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/benchmark-light.svg" />
+    <img alt="Lydite Empirical Benchmark Results" src="docs/assets/benchmark-light.svg" width="100%" />
+  </picture>
+</p>
 
-Long-horizon multi-agent coding breaks down when a new session treats stale or unvetted notes as current truth:
+## 30-Second Quick Start
 
-- **Memory laundering**: unreviewed web/RAG snippets (`external_doc`) or speculative model summaries get saved and later recalled as authoritative user decisions.
-- **Silent code drift**: refactored files invalidate earlier architecture facts and runbooks, yet flat memory stores keep serving obsolete instructions.
-- **Startup context bloat**: dumping raw transcripts or verbose procedures into every prompt wastes tokens and degrades reasoning.
-
-Lydite runs on **zero third-party Python dependencies** (Python `>= 3.11` stdlib + SQLite `>= 3.34` FTS5 `trigram`). All databases live locally under `$LYDITE_HOME` (`~/.local/share/lydite` on macOS/Linux, `%LOCALAPPDATA%\Lydite` on Windows).
-
-## Core capabilities
-
-| Capability | Mechanism & Surface |
-| --- | --- |
-| **Touchstone anti-laundering gate** | Pre-hash secret/PII redaction, mandatory `draft` staging on MCP `propose_entries`, `derived_from` origin clamping, 4-gate deterministic `--auto-verify` for anchored `tool_verified` claims, and permanent `rejected` tombstones. |
-| **Tri-axis grounded invalidation** | Bi-temporal windows (`valid_from` / `valid_until` / `event_time` + `--as-of`), LF-normalized repository file-blob & path anchors, AGM explicit retraction (`retracts`), and cycle-safe `depends_on` cascade (`lydite/invalidation.py`). |
-| **Two-tier lock-free recall** | Prompt-cache-friendly `?mode=ro` Tier-1 startup briefing (`lyd brief` / `SessionStart`, `<= 6,000` chars) + Tier-2 stdio MCP (`lyd mcp`: intent-routed hybrid RRF `search`, `recall_procedures`, `get_entry`, `propose_entries`, `record_outcome`). |
-| **Skills bridge & clean exit** | Export verified `procedure` entries into validated `SKILL.md` files (`lyd export-skill`), import browser chat archives (`lyd import-chat`), and run lossless JSONL export/import or guarded `.jsonl.gz` cold archival (`lyd gc`). |
-
-## 30-second quick start
-
-Install with `uv` (or `pip install -e .` inside a Python `>= 3.11` virtual environment):
+Install the standalone `lyd` CLI directly from PyPI via [`uv`](https://docs.astral.sh/uv/) (or `pipx` / `pip`):
 
 ```bash
-uv tool install .
-# Or inside a local virtualenv:
-python3 -m venv .venv && ./.venv/bin/pip install -e .
+uv tool install lydite
 ```
 
-Initialize your repository and wire Claude Code / Codex hooks & MCP in one step:
+Inside any Git repository, initialize your local store (`$LYDITE_HOME`), wire your coding agents (creates `*.bak` backups automatically), and verify health:
 
 ```bash
-# Preview host config diffs first (dry-run), then apply with automatic *.bak backups:
-lyd setup all
 lyd init --setup all
 lyd doctor
 ```
 
-### Daily workflow
+*(Optional)* Enable local hybrid vector reranking alongside SQLite FTS5 `trigram` (falls back silently to FTS5 whenever offline):
 
-1. **Work normally in `claude` or `codex`** — `SessionStart` injects a lock-free confirmed Tier-1 briefing; agents recall procedures and propose anchored `draft` memories over MCP.
-2. **`lyd review -i`** — single-keypress interactive triage (`y` confirm, `n` reject, `v` revalidate drifted anchors, `s` skip, `q` quit), or run `lyd review --project <id> --auto-verify --run` for deterministic anchor verification.
-3. **`lyd maintain`** — drain queued `SessionEnd` transcripts into redacted `transcripts.db`, scan code anchors for drift, and sync optional local embeddings.
+```bash
+lyd config embed --url http://127.0.0.1:11434/api/embed --model bge-m3
+```
 
-## `lyd` CLI overview
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/terminal-demo-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/terminal-demo-light.svg" />
+    <img alt="Lydite Setup and Interactive Review Demo" src="docs/assets/terminal-demo-light.svg" width="100%" />
+  </picture>
+</p>
 
-| Group | Commands |
+## Works With Your Coding Agents
+
+Lydite keeps one user-owned SQLite store (`~/.local/share/lydite` on macOS/Linux, `%LOCALAPPDATA%\Lydite` on Windows) shared safely across all your local agents:
+
+<details open>
+<summary><strong>Claude Code &amp; Codex CLI (Automatic One-Command Setup)</strong></summary>
+
+<br />
+
+Preview the exact JSON/TOML diff first (dry-run), then apply:
+
+```bash
+lyd setup all          # Preview unified diff without touching disk
+lyd setup all --run    # Merge MCP + SessionStart/SessionEnd hooks (saves *.bak)
+```
+
+- **`SessionStart` hook**: Injects a lock-free (`?mode=ro`), prompt-cache-stable Tier-1 briefing (`<= 6,000` chars, `0.88 ms` median) containing only `confirmed`, non-drifted memories.
+- **Stdio MCP (`lyd mcp`)**: Exposes on-demand `search`, `recall_procedures`, `get_entry`, `propose_entries`, and `record_outcome`.
+- **`SessionEnd` hook**: Appends a lightweight event drained by `lyd maintain` into redacted `transcripts.db`.
+
+</details>
+
+<details>
+<summary><strong>Antigravity / Cursor / Any MCP Host</strong></summary>
+
+<br />
+
+Add `lyd mcp` to your host's `mcp_config.json` (for example `~/.gemini/config/mcp_config.json` in Antigravity or `~/.cursor/mcp.json` in Cursor):
+
+```json
+{
+  "mcpServers": {
+    "lydite": {
+      "command": "lyd",
+      "args": ["mcp", "--agent", "antigravity"]
+    }
+  }
+}
+```
+
+Pair with [`skills/lydite-memory/SKILL.md`](skills/lydite-memory/SKILL.md) so the agent automatically recalls verified procedures before complex workflows and proposes repo-anchored drafts at milestone completion.
+
+</details>
+
+## How Lydite Stops Memory Laundering & Code Drift
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/architecture-dark.svg" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/architecture-light.svg" />
+    <img alt="Lydite Touchstone Architecture Diagram" src="docs/assets/architecture-light.svg" width="100%" />
+  </picture>
+</p>
+
+| Pillar | What Lydite Enforces |
 | --- | --- |
-| **Onboarding & health** | `lyd init`, `lyd setup`, `lyd doctor`, `lyd config embed` |
-| **Daily workflow** | `lyd status`, `lyd review` (`-i` / `--auto-verify`), `lyd maintain` |
-| **Search & recall** | `lyd search`, `lyd show`, `lyd brief` |
-| **Transcripts & web chat** | `lyd import-chat`, `lyd capture`, `lyd sessions` |
-| **Skills, views & archival** | `lyd export-skill`, `lyd render-note`, `lyd gc`, `lyd export`, `lyd import`, `lyd mcp` |
+| **1. Epistemic Origin Clamping** | Separates **6 memory kinds** (`state`, `decision`, `fact`, `preference`, `todo`, `procedure`) across **4 origins** (`user_stated` > `tool_verified` > `agent_inferred` > `external_doc`). MCP callers can never forge `user_stated` or self-confirm entries; `derived_from` children clamp automatically to their weakest parent origin. |
+| **2. Touchstone Promotion & Tombstones** | Secrets/PII are redacted *before* canonical ID hashing. Pending drafts promote via single-keypress **`lyd review -i`** (`y` / `n` / `v`) or deterministic 4-gate **`lyd review --auto-verify`** (requiring verified `file_blob` anchors and zero slot conflicts). Rejected claims leave permanent tombstones that block re-proposal. |
+| **3. Tri-Axis Grounded Invalidation** | Every entry tracks bi-temporal windows (`valid_from`, `valid_until`, `event_time`, `--as-of`), LF-normalized repository `file_blob` / `path_exists` SHA-1 anchors, AGM explicit `retracts` links, and cycle-safe `depends_on` cascades. When source files change, stale claims stop injecting immediately. |
+| **4. Two-Tier Recall & Skills Bridge** | Startup stays lean (`<= 6 KB` confirmed briefing), while deep queries run over 5-column FTS5 `trigram` + BM25 + optional HTTP vector RRF, 1-hop graph/tag expansion, intent-routed bounded evidence, and `lyd export-skill` (`procedure` → portable `SKILL.md`). |
 
-## Optional browser exporter (`browser-capture/`)
+## Daily 3-Step Workflow
 
-When an architectural discussion happens in ChatGPT or Claude on the web, the standalone Manifest V3 extension under [`browser-capture/`](browser-capture/README.md) (**Lydite Capture**) exports selected conversations to a local `.zip` with zero third-party JS libraries. Import it straight into Lydite's redacted fallback transcript store with:
+1. **Code normally in your agent** — Confirmed context loads at startup; agents search history and propose anchored `draft` entries over MCP as you solve bugs or lock in architecture decisions.
+2. **Triage in 10 seconds (`lyd review -i`)** — Press `y` to confirm, `n` to reject (tombstone), or `v` to revalidate updated code anchors—or run `lyd review --project <id> --auto-verify --run` in CI/local checks.
+3. **Keep anchors fresh (`lyd maintain`)** — Drains queued transcripts into redacted `transcripts.db`, marks refactored code anchors `stale`, and syncs optional local embeddings.
+
+## Browser Companion: Lydite Capture (`browser-capture/`)
+
+When high-value design discussions happen in **ChatGPT** or **Claude** on the web, the zero-dependency Manifest V3 extension under [`browser-capture/`](browser-capture/README.md) exports selected threads into a local `.zip`—ready for one-step redacted ingestion:
 
 ```bash
 lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-repo
 ```
 
-## Verification & evaluation
+## CLI & MCP Reference
+
+<details>
+<summary><strong>Expand full <code>lyd</code> CLI command reference</strong></summary>
+
+<br />
+
+| Category | Command | Description |
+| --- | --- | --- |
+| **Setup & Health** | `lyd init [--setup all]` | Initialize `$LYDITE_HOME`, register canonical Git root (worktree-aware), optionally wire hosts. |
+| | `lyd setup [target] [--run] [--uninstall]` | Preview diff or atomically wire/unwire `claude-code`, `codex`, or `all` (`*.bak` backups). |
+| | `lyd doctor [--ping]` | Check SQLite FTS5 `trigram`, project mapping, host wiring, and live embedding endpoint. |
+| | `lyd config embed` | Save or clear optional HTTP embedding provider (`Ollama /api/embed` or OpenAI `/v1/embeddings`). |
+| **Daily Loop** | `lyd status` | Read-only counts by state, queue depth, captured sessions, and database size. |
+| | `lyd review [-i \| --auto-verify]` | Single-key interactive triage, snapshot batch actions (`--confirm`/`--reject`/`--revalidate`/`--edit`), or 4-gate verifier. |
+| | `lyd maintain` | Drain `SessionEnd` queue, run tri-axis invalidation scan, detect duplicates/failing procedures, sync vectors. |
+| **Search & Recall** | `lyd search "<query>"` | Hybrid lexical/vector + 1-hop search with `--kind`, `--state`, `--after`, `--before`, `--as-of`, `--auto-evidence`. |
+| | `lyd show <id>` | Inspect full lineage, `[contested]` challengers, sources, links, file anchors, and outcome counters. |
+| | `lyd brief` | Emit lock-free (`?mode=ro`) confirmed-only Tier-1 startup briefing. |
+| **Capture & Exit** | `lyd import-chat <file>` | Redact and import `Lydite Capture` `.zip` or `.json`/`.jsonl` chats into `transcripts.db`. |
+| | `lyd export-skill <id> --out <dir>` | Export a verified confirmed `procedure` into a leak-checked `SKILL.md`. |
+| | `lyd render-note <project>` | Render a lock-free confirmed-only Markdown progress note. |
+| | `lyd export` / `lyd import` | Deterministic lossless JSONL backup and restore (never resurrects `rejected` tombstones). |
+| | `lyd gc [--run]` | Cold-archive aged non-active entries to `.jsonl.gz` and prune unreferenced transcripts safely. |
+
+</details>
+
+<details>
+<summary><strong>Expand MCP Server tools (<code>lyd mcp</code>) &amp; Verification suite</strong></summary>
+
+<br />
+
+**MCP Tools (`stdio` JSON-RPC 2.0)**:
+- `get_briefing` — Lock-free confirmed Tier-1 project briefing.
+- `search` — Intent-routed hybrid search (`expand_hops=1`, `include_evidence="auto"`, `include_transcripts="auto"`, temporal summary math, and inventory aggregation).
+- `recall_procedures` — Utility-ranked, live-anchor-checked runbook recall.
+- `get_entry` — Full provenance, anchors, links, and bounded source excerpts for one entry ID.
+- `propose_entries` — Propose `draft` entries or AGM `retract` actions (enforces redaction, origin clamping, and anchor hashing).
+- `record_outcome` — Log `used` / `helped` / `failed` execution feedback on confirmed procedures.
+
+**Run the local verification & ablation suite**:
 
 ```bash
 python -m unittest discover -s tests -v
@@ -82,6 +188,8 @@ python eval/ablation_runner.py --include-m4-plus
 python -B browser-capture/tests/test_extension.py
 python tools/check_public_tree.py
 ```
+
+</details>
 
 ## License
 

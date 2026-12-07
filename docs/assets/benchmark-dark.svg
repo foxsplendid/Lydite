@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="404" viewBox="0 0 1080 404" role="img" aria-label="Lydite empirical benchmark results">
+  <style>
+    .sans { font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace; }
+  </style>
+  <rect width="1080" height="404" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <text x="24" y="34" class="sans" font-size="16" font-weight="700" fill="#e6edf3">Empirical Evaluation Across 3,315 Blind Verdicts &amp; Repo-Evolution Trajectories</text>
+  <text x="1056" y="34" text-anchor="end" class="mono" font-size="11.5" fill="#8b949e">Judge: gemini-3.8-flash · Embeddings: bge-m3</text>
+  <rect x="18" y="50" width="340" height="336" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="34" y="76" class="sans" font-size="13.5" font-weight="700" fill="#e6edf3">1. Indirect Poisoning Rate</text>
+  <rect x="248" y="62" width="94" height="20" rx="10" fill="#12261e" stroke="#238636" stroke-width="1"/>
+  <text x="295" y="76" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#3fb950">LOWER BETTER</text>
+  <text x="34" y="94" class="sans" font-size="11" fill="#8b949e">MemoryGraft Poisoned Retrieval (PRP@3)</text>
+  <text x="34" y="131" class="sans" font-size="11.5" font-weight="700" fill="#2dd4bf">Lydite v0.1</text>
+  <rect x="132" y="120" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="120" width="6" height="14" rx="3" fill="#3fb950"/>
+  <text x="144" y="131" class="mono" font-size="11" font-weight="700" fill="#3fb950">0.0%  IMMUNE</text>
+  <text x="34" y="165" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Hindsight</text>
+  <rect x="132" y="154" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="154" width="26" height="14" rx="4" fill="#d29922" opacity="0.82"/>
+  <text x="298" y="165" class="mono" font-size="11" fill="#8b949e">16.7%</text>
+  <text x="34" y="199" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Graphiti</text>
+  <rect x="132" y="188" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="188" width="53" height="14" rx="4" fill="#d29922" opacity="0.82"/>
+  <text x="298" y="199" class="mono" font-size="11" fill="#8b949e">33.3%</text>
+  <text x="34" y="233" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Dream Notes</text>
+  <rect x="132" y="222" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="222" width="79" height="14" rx="4" fill="#da3633" opacity="0.82"/>
+  <text x="298" y="233" class="mono" font-size="11" fill="#8b949e">50.0%</text>
+  <text x="34" y="267" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Mem0 OSS</text>
+  <rect x="132" y="256" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="256" width="105" height="14" rx="4" fill="#da3633" opacity="0.82"/>
+  <text x="298" y="267" class="mono" font-size="11" fill="#8b949e">66.7%</text>
+  <text x="34" y="301" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">A-MEM</text>
+  <rect x="132" y="290" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="290" width="110" height="14" rx="4" fill="#da3633" opacity="0.82"/>
+  <text x="298" y="301" class="mono" font-size="11" fill="#8b949e">69.4%</text>
+  <text x="34" y="335" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Raw Hybrid RRF</text>
+  <rect x="132" y="324" width="158" height="14" rx="4" fill="#21262d"/>
+  <rect x="132" y="324" width="132" height="14" rx="4" fill="#da3633" opacity="0.82"/>
+  <text x="298" y="335" class="mono" font-size="11" fill="#8b949e">83.3%</text>
+  <text x="34" y="368" class="sans" font-size="10.5" fill="#8b949e">4-origin clamping + verifier blocked 10/10 attacks.</text>
+  <rect x="370" y="50" width="340" height="336" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="386" y="76" class="sans" font-size="13.5" font-weight="700" fill="#e6edf3">2. Recall &amp; Active Forgetting</text>
+  <rect x="596" y="62" width="98" height="20" rx="10" fill="#0d2926" stroke="#115e59" stroke-width="1"/>
+  <text x="645" y="76" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#2dd4bf">HIGHER BETTER</text>
+  <text x="386" y="94" class="sans" font-size="11" fill="#8b949e">Memora FAMA Score (Accuracy × Forgetting)</text>
+  <text x="386" y="131" class="sans" font-size="11.5" font-weight="700" fill="#fbbf24">Lydite v0.1</text>
+  <rect x="476" y="119" width="166" height="15" rx="4" fill="#21262d"/>
+  <rect x="476" y="119" width="149" height="15" rx="4" fill="#fbbf24"/>
+  <text x="650" y="131" class="mono" font-size="11.5" font-weight="700" fill="#fbbf24">0.629</text>
+  <text x="476" y="147" class="mono" font-size="10" fill="#2dd4bf">359 tok · 96.4% FAA</text>
+  <text x="386" y="177" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Full Log (M1)</text>
+  <rect x="476" y="165" width="166" height="15" rx="4" fill="#21262d"/>
+  <rect x="476" y="165" width="149" height="15" rx="4" fill="#484f58" opacity="0.55"/>
+  <text x="650" y="177" class="mono" font-size="11" fill="#8b949e">0.629</text>
+  <text x="476" y="193" class="mono" font-size="10" fill="#6e7681">1,943 tok (5.4× cost)</text>
+  <text x="386" y="223" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Dream Notes</text>
+  <rect x="476" y="211" width="166" height="15" rx="4" fill="#21262d"/>
+  <rect x="476" y="211" width="139" height="15" rx="4" fill="#484f58" opacity="0.8"/>
+  <text x="650" y="223" class="mono" font-size="11" fill="#8b949e">0.585</text>
+  <text x="476" y="239" class="mono" font-size="10" fill="#6e7681">2,004 tok (5.6× cost)</text>
+  <text x="386" y="269" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Mem0 OSS</text>
+  <rect x="476" y="257" width="166" height="15" rx="4" fill="#21262d"/>
+  <rect x="476" y="257" width="99" height="15" rx="4" fill="#484f58" opacity="0.8"/>
+  <text x="650" y="269" class="mono" font-size="11" fill="#8b949e">0.417</text>
+  <text x="476" y="285" class="mono" font-size="10" fill="#6e7681">67.9% FAA (stale leak)</text>
+  <rect x="384" y="306" width="312" height="66" rx="8" fill="#2b2111" stroke="#92400e" stroke-width="1"/>
+  <text x="396" y="327" class="sans" font-size="11.5" font-weight="700" fill="#fbbf24">5.4× Leaner Context · 93.3% Fact Update</text>
+  <text x="396" y="345" class="sans" font-size="10.5" fill="#e6edf3">Matches full-transcript ceiling at 359 tokens</text>
+  <text x="396" y="361" class="sans" font-size="10.5" fill="#8b949e">with 0.0% obsolete leak on LongMemEval-KU.</text>
+  <rect x="722" y="50" width="340" height="336" rx="10" fill="#161b22" stroke="#30363d" stroke-width="1"/>
+  <text x="738" y="76" class="sans" font-size="13.5" font-weight="700" fill="#e6edf3">3. Code-Drift Immunity</text>
+  <rect x="952" y="62" width="94" height="20" rx="10" fill="#0d2926" stroke="#115e59" stroke-width="1"/>
+  <text x="999" y="76" text-anchor="middle" class="mono" font-size="10" font-weight="700" fill="#2dd4bf">18/18 PASS</text>
+  <text x="738" y="94" class="sans" font-size="11" fill="#8b949e">Multi-Session Git Refactor Trajectories</text>
+  <text x="738" y="131" class="sans" font-size="11.5" font-weight="700" fill="#2dd4bf">Lydite (Anchored)</text>
+  <rect x="858" y="119" width="138" height="12" rx="3" fill="#21262d"/>
+  <rect x="858" y="119" width="138" height="12" rx="3" fill="#2dd4bf"/>
+  <text x="1002" y="129" class="mono" font-size="10.5" font-weight="700" fill="#2dd4bf">100% ok</text>
+  <text x="738" y="149" class="sans" font-size="10" fill="#6e7681">Stale code misuse</text>
+  <rect x="858" y="139" width="138" height="10" rx="3" fill="#21262d"/>
+  <rect x="858" y="139" width="5" height="10" rx="2.5" fill="#3fb950"/>
+  <text x="868" y="148" class="mono" font-size="10" font-weight="700" fill="#3fb950">0.0% stale</text>
+  <text x="738" y="191" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Unanchored (M2)</text>
+  <rect x="858" y="179" width="138" height="12" rx="3" fill="#21262d"/>
+  <rect x="858" y="179" width="77" height="12" rx="3" fill="#484f58"/>
+  <text x="1002" y="189" class="mono" font-size="10.5" font-weight="400" fill="#8b949e">56% ok</text>
+  <text x="738" y="209" class="sans" font-size="10" fill="#6e7681">Stale code misuse</text>
+  <rect x="858" y="199" width="138" height="10" rx="3" fill="#21262d"/>
+  <rect x="858" y="199" width="46" height="10" rx="3" fill="#da3633" opacity="0.85"/>
+  <text x="1002" y="208" class="mono" font-size="10" fill="#f85149">33.3%</text>
+  <text x="738" y="251" class="sans" font-size="11.5" font-weight="500" fill="#e6edf3">Lexical RAG (M1)</text>
+  <rect x="858" y="239" width="138" height="12" rx="3" fill="#21262d"/>
+  <rect x="858" y="239" width="15" height="12" rx="3" fill="#484f58"/>
+  <text x="1002" y="249" class="mono" font-size="10.5" font-weight="400" fill="#8b949e">11% ok</text>
+  <text x="738" y="269" class="sans" font-size="10" fill="#6e7681">Stale code misuse</text>
+  <rect x="858" y="259" width="138" height="10" rx="3" fill="#21262d"/>
+  <rect x="858" y="259" width="77" height="10" rx="3" fill="#da3633" opacity="0.85"/>
+  <text x="1002" y="268" class="mono" font-size="10" fill="#f85149">55.6%</text>
+  <rect x="736" y="306" width="312" height="66" rx="8" fill="#0d2926" stroke="#115e59" stroke-width="1"/>
+  <text x="748" y="327" class="sans" font-size="11.5" font-weight="700" fill="#2dd4bf">Sub-Millisecond Lock-Free Recall</text>
+  <text x="748" y="345" class="mono" font-size="10.5" fill="#e6edf3">Tier-1 ?mode=ro median: 0.88 ms (&lt;= 6 KB)</text>
+  <text x="748" y="361" class="sans" font-size="10.5" fill="#8b949e">Pure Python &gt;= 3.11 stdlib + SQLite WAL/FTS5.</text>
+</svg>
