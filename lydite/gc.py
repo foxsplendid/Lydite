@@ -56,7 +56,7 @@ def _is_aged(ref_ts: str, cutoff_ts: str, *, age_days: int) -> bool:
 
 
 def _archive_record_for_row(con: sqlite3.Connection, row: sqlite3.Row, archived_at: str) -> dict:
-    full = store._row_to_entry(con, row)
+    full = store._row_to_entry(con, row, include_quarantined_excerpts=True)
     outcomes = [
         dict(r)
         for r in con.execute(
@@ -66,6 +66,19 @@ def _archive_record_for_row(con: sqlite3.Connection, row: sqlite3.Row, archived_
         ).fetchall()
     ]
     full["outcome_events"] = outcomes
+    if store._has_table_ro(con, "skill_receipts"):
+        receipts = [
+            dict(r)
+            for r in con.execute(
+                "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
+                "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
+                "verifier_kind, recorded_at FROM skill_receipts "
+                "WHERE entry_id = ? ORDER BY receipt_id ASC",
+                (full["id"],),
+            ).fetchall()
+        ]
+        if receipts:
+            full["skill_receipts"] = receipts
     return {
         "archive_version": "lydite-archive/1.0",
         "archived_at": archived_at,
@@ -236,18 +249,24 @@ def run_gc(
                 _append_archive_gz(archive_path, [line for _, line in to_archive])
                 archive_files.append(str(archive_path))
 
-                # 3. Record tombstones + delete archived entries atomically AFTER fsync'd archive write
+                # 3. Precompute full transitive IFC taint BEFORE deleting any rows/links, then write tombstones + delete atomically
                 con.execute("BEGIN IMMEDIATE")
+                pre_delete_taints = {
+                    rdict["id"]: int(store.evaluate_entry_ifc_ro(con, rdict["id"])["effective_taint_mask"])
+                    for rdict, _ in to_archive
+                }
                 for rdict, _ in to_archive:
+                    eff_tomb_tm = pre_delete_taints[rdict["id"]] | store.taint_for_origin(rdict["origin"])
                     con.execute(
-                        "INSERT INTO tombstones(id, kind, origin, final_state, archived_at) "
-                        "VALUES (?, ?, ?, ?, ?) "
+                        "INSERT INTO tombstones(id, kind, origin, final_state, archived_at, taint_mask) "
+                        "VALUES (?, ?, ?, ?, ?, ?) "
                         "ON CONFLICT(id) DO UPDATE SET "
                         "kind = excluded.kind, "
                         "origin = excluded.origin, "
                         "final_state = CASE WHEN tombstones.final_state = 'rejected' THEN 'rejected' ELSE excluded.final_state END, "
-                        "archived_at = excluded.archived_at",
-                        (rdict["id"], rdict["kind"], rdict["origin"], rdict["state"], now_ts),
+                        "archived_at = excluded.archived_at, "
+                        "taint_mask = (tombstones.taint_mask | excluded.taint_mask)",
+                        (rdict["id"], rdict["kind"], rdict["origin"], rdict["state"], now_ts, eff_tomb_tm),
                     )
                     tombstones_written += 1
                     cur = con.execute(

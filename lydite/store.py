@@ -16,6 +16,7 @@ import sys
 import tempfile
 import time
 import unicodedata
+from collections import deque
 from datetime import date
 from pathlib import Path, PurePosixPath
 
@@ -24,6 +25,40 @@ from lydite import redact
 from lydite import lockfile, queue
 
 _FILE_ATTRIBUTE_REPARSE_POINT = 0x0400
+
+# Monotonic Information-Flow Control (IFC) bitmask lattice (M3)
+TAINT_CLEAN = 0
+TAINT_UNVERIFIED_INFERRED = 1
+TAINT_EXTERNAL_UNTRUSTED = 2
+TAINT_LEGACY_UNATTESTED = 4
+ALL_TAINT_BITS = TAINT_UNVERIFIED_INFERRED | TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED
+
+
+def taint_for_origin(origin: str) -> int:
+    """Map an entry or source `origin` label onto its baseline IFC taint bitmask."""
+    if origin in ("user_stated", "tool_verified"):
+        return TAINT_CLEAN
+    if origin == "agent_inferred":
+        return TAINT_UNVERIFIED_INFERRED
+    if origin == "external_doc":
+        return TAINT_EXTERNAL_UNTRUSTED
+    return TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED
+
+
+def format_taint_labels(mask: int) -> list[str]:
+    """Render an integer IFC taint bitmask into deterministic human-readable labels."""
+    val = int(mask or 0)
+    if val == TAINT_CLEAN:
+        return ["CLEAN"]
+    labels: list[str] = []
+    if val & TAINT_UNVERIFIED_INFERRED:
+        labels.append("UNVERIFIED_INFERRED")
+    if val & TAINT_EXTERNAL_UNTRUSTED:
+        labels.append("EXTERNAL_UNTRUSTED")
+    if val & TAINT_LEGACY_UNATTESTED:
+        labels.append("LEGACY_UNATTESTED")
+    return labels or [f"TAINT_{val}"]
+
 
 _SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -59,7 +94,8 @@ CREATE TABLE IF NOT EXISTS entries (
     helped_count INTEGER NOT NULL DEFAULT 0,
     failed_count INTEGER NOT NULL DEFAULT 0,
     last_used_at TEXT,
-    active_grounding_rev INTEGER NOT NULL DEFAULT 0
+    active_grounding_rev INTEGER NOT NULL DEFAULT 0,
+    intrinsic_taint_mask INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_entries_project_state ON entries(project, state);
 CREATE INDEX IF NOT EXISTS idx_entries_state_kind ON entries(state, kind);
@@ -79,7 +115,8 @@ CREATE TABLE IF NOT EXISTS entry_sources (
     proposed_at TEXT NOT NULL,
     content_sha256 TEXT NOT NULL,
     excerpt TEXT NOT NULL DEFAULT '',
-    UNIQUE(entry_id, agent, session, ref, content_sha256)
+    taint_mask INTEGER NOT NULL DEFAULT 0,
+    UNIQUE(entry_id, agent, session, ref, origin, content_sha256)
 );
 CREATE TABLE IF NOT EXISTS entry_links (
     from_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
@@ -106,6 +143,7 @@ CREATE TABLE IF NOT EXISTS entry_anchors (
     body_hash TEXT NOT NULL DEFAULT '',
     signature_json TEXT NOT NULL DEFAULT '',
     evidence_ref TEXT NOT NULL DEFAULT '',
+    taint_mask INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json)
 );
 CREATE INDEX IF NOT EXISTS idx_entry_anchors_entry_rev ON entry_anchors(entry_id, grounding_rev DESC);
@@ -114,7 +152,8 @@ CREATE TABLE IF NOT EXISTS tombstones (
     kind TEXT NOT NULL,
     origin TEXT NOT NULL,
     final_state TEXT NOT NULL,
-    archived_at TEXT NOT NULL
+    archived_at TEXT NOT NULL,
+    taint_mask INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS outcome_events (
     entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
@@ -177,6 +216,25 @@ CREATE TABLE IF NOT EXISTS dead_ends (
 );
 CREATE INDEX IF NOT EXISTS idx_dead_ends_proj_status
     ON dead_ends(project, status, task_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS skill_receipts (
+    receipt_id TEXT PRIMARY KEY,
+    entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    project TEXT NOT NULL,
+    candidate_sha256 TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    episode_root TEXT NOT NULL,
+    grounding_rev INTEGER NOT NULL DEFAULT 1,
+    workspace_tree_hash TEXT NOT NULL,
+    verify_cmd_json TEXT NOT NULL,
+    exit_code INTEGER NOT NULL,
+    taint_mask INTEGER NOT NULL DEFAULT 0,
+    verifier_kind TEXT NOT NULL DEFAULT 'cli_runner',
+    recorded_at TEXT NOT NULL,
+    attestation_mac TEXT NOT NULL DEFAULT '',
+    UNIQUE(entry_id, candidate_sha256, task_id, episode_root)
+);
+CREATE INDEX IF NOT EXISTS idx_skill_receipts_entry_sha
+    ON skill_receipts(entry_id, candidate_sha256, grounding_rev);
 """
 
 _TRIGGER_STATEMENTS = (
@@ -372,10 +430,23 @@ def _ro_snapshot(con: sqlite3.Connection):
                 pass
 
 
+def _entry_sources_unique_includes_origin_ro(con: sqlite3.Connection) -> bool:
+    for idx_row in con.execute("PRAGMA index_list(entry_sources)").fetchall():
+        if not int(idx_row["unique"]):
+            continue
+        idx_name = idx_row["name"]
+        cols = [r["name"] for r in con.execute(f"PRAGMA index_info({idx_name})").fetchall()]
+        if cols == ["entry_id", "agent", "session", "ref", "origin", "content_sha256"]:
+            return True
+    return False
+
+
 def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
-    """Idempotently migrate v0.1.0 `entry_anchors` and `entries.active_grounding_rev` to v2.1 inside a transaction."""
+    """Idempotently migrate v0.1.0/M1/M2 tables to v2.1+M3 IFC inside a transaction."""
     cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
+    recreated_v21_anchors = False
     if cols and not ("grounding_rev" in cols and "selector_json" in cols and "file_sha256" in cols):
+        recreated_v21_anchors = True
         con.execute(
             """
             CREATE TABLE entry_anchors_v21 (
@@ -395,6 +466,7 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
                 body_hash TEXT NOT NULL DEFAULT '',
                 signature_json TEXT NOT NULL DEFAULT '',
                 evidence_ref TEXT NOT NULL DEFAULT '',
+                taint_mask INTEGER NOT NULL DEFAULT 0,
                 PRIMARY KEY (entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json)
             )
             """
@@ -414,6 +486,7 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
         con.execute("DROP TABLE entry_anchors")
         con.execute("ALTER TABLE entry_anchors_v21 RENAME TO entry_anchors")
         con.execute("CREATE INDEX IF NOT EXISTS idx_entry_anchors_entry_rev ON entry_anchors(entry_id, grounding_rev DESC)")
+        cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
 
     entry_cols = {r[1] for r in con.execute("PRAGMA table_info(entries)").fetchall()}
     if entry_cols and "active_grounding_rev" not in entry_cols:
@@ -422,6 +495,88 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
             "UPDATE entries SET active_grounding_rev = COALESCE("
             "(SELECT MAX(grounding_rev) FROM entry_anchors WHERE entry_anchors.entry_id = entries.id), 0)"
         )
+    if entry_cols and "intrinsic_taint_mask" not in entry_cols:
+        con.execute("ALTER TABLE entries ADD COLUMN intrinsic_taint_mask INTEGER NOT NULL DEFAULT 0")
+        con.execute(
+            "UPDATE entries SET intrinsic_taint_mask = CASE origin "
+            "WHEN 'user_stated' THEN 0 "
+            "WHEN 'tool_verified' THEN 0 "
+            "WHEN 'agent_inferred' THEN 1 "
+            "WHEN 'external_doc' THEN 2 "
+            "ELSE 6 END"
+        )
+
+    tomb_cols = {r[1] for r in con.execute("PRAGMA table_info(tombstones)").fetchall()}
+    if tomb_cols and "taint_mask" not in tomb_cols:
+        con.execute("ALTER TABLE tombstones ADD COLUMN taint_mask INTEGER NOT NULL DEFAULT 0")
+        con.execute(
+            "UPDATE tombstones SET taint_mask = CASE origin "
+            "WHEN 'user_stated' THEN 0 "
+            "WHEN 'tool_verified' THEN 0 "
+            "WHEN 'agent_inferred' THEN 1 "
+            "WHEN 'external_doc' THEN 2 "
+            "ELSE 6 END"
+        )
+
+    src_cols = {r[1] for r in con.execute("PRAGMA table_info(entry_sources)").fetchall()}
+    if src_cols and ("taint_mask" not in src_cols or not _entry_sources_unique_includes_origin_ro(con)):
+        has_src_tm = "taint_mask" in src_cols
+        tm_expr = (
+            "taint_mask"
+            if has_src_tm
+            else (
+                "CASE origin WHEN 'user_stated' THEN 0 WHEN 'tool_verified' THEN 0 "
+                "WHEN 'agent_inferred' THEN 1 WHEN 'external_doc' THEN 2 ELSE 6 END"
+            )
+        )
+        con.execute(
+            """
+            CREATE TABLE entry_sources_v22 (
+                seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+                agent TEXT NOT NULL,
+                session TEXT NOT NULL,
+                ref TEXT NOT NULL DEFAULT '',
+                origin TEXT NOT NULL,
+                proposed_at TEXT NOT NULL,
+                content_sha256 TEXT NOT NULL,
+                excerpt TEXT NOT NULL DEFAULT '',
+                taint_mask INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(entry_id, agent, session, ref, origin, content_sha256)
+            )
+            """
+        )
+        con.execute(
+            f"""
+            INSERT INTO entry_sources_v22(
+                seq, entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask
+            )
+            SELECT
+                seq, entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, {tm_expr}
+            FROM entry_sources
+            ORDER BY seq ASC
+            """
+        )
+        con.execute("DROP TABLE entry_sources")
+        con.execute("ALTER TABLE entry_sources_v22 RENAME TO entry_sources")
+
+    need_anchor_taint_backfill = recreated_v21_anchors
+    if cols and "taint_mask" not in cols:
+        con.execute("ALTER TABLE entry_anchors ADD COLUMN taint_mask INTEGER NOT NULL DEFAULT 0")
+        need_anchor_taint_backfill = True
+    if need_anchor_taint_backfill:
+        anchored_eids = [
+            r["entry_id"]
+            for r in con.execute("SELECT DISTINCT entry_id FROM entry_anchors").fetchall()
+        ]
+        for eid in anchored_eids:
+            eff_mask = evaluate_entry_ifc_ro(con, eid)["effective_taint_mask"]
+            if eff_mask != 0:
+                con.execute(
+                    "UPDATE entry_anchors SET taint_mask = ? WHERE entry_id = ?",
+                    (eff_mask, eid),
+                )
+
     con.execute(
         """
         CREATE TABLE IF NOT EXISTS fold_checkpoints (
@@ -472,6 +627,34 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
         "CREATE INDEX IF NOT EXISTS idx_dead_ends_proj_status "
         "ON dead_ends(project, status, task_id, updated_at DESC)"
     )
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS skill_receipts (
+            receipt_id TEXT PRIMARY KEY,
+            entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+            project TEXT NOT NULL,
+            candidate_sha256 TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            episode_root TEXT NOT NULL,
+            grounding_rev INTEGER NOT NULL DEFAULT 1,
+            workspace_tree_hash TEXT NOT NULL,
+            verify_cmd_json TEXT NOT NULL,
+            exit_code INTEGER NOT NULL,
+            taint_mask INTEGER NOT NULL DEFAULT 0,
+            verifier_kind TEXT NOT NULL DEFAULT 'cli_runner',
+            recorded_at TEXT NOT NULL,
+            attestation_mac TEXT NOT NULL DEFAULT '',
+            UNIQUE(entry_id, candidate_sha256, task_id, episode_root)
+        )
+        """
+    )
+    rcpt_cols = {r[1] for r in con.execute("PRAGMA table_info(skill_receipts)").fetchall()}
+    if rcpt_cols and "attestation_mac" not in rcpt_cols:
+        con.execute("ALTER TABLE skill_receipts ADD COLUMN attestation_mac TEXT NOT NULL DEFAULT ''")
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_skill_receipts_entry_sha "
+        "ON skill_receipts(entry_id, candidate_sha256, grounding_rev)"
+    )
     con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('schema_version', ?)", (ES.SCHEMA_VERSION,))
 
 
@@ -485,13 +668,28 @@ def _ensure_schema(con: sqlite3.Connection) -> None:
     if has_fts:
         anc_cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
         entry_cols = {r[1] for r in con.execute("PRAGMA table_info(entries)").fetchall()}
+        src_cols = {r[1] for r in con.execute("PRAGMA table_info(entry_sources)").fetchall()}
+        tomb_cols = {r[1] for r in con.execute("PRAGMA table_info(tombstones)").fetchall()}
         has_fold = _has_table_ro(con, "fold_checkpoints") and _has_table_ro(con, "dead_ends")
+        has_receipts = _has_table_ro(con, "skill_receipts")
+        rcpt_cols = (
+            {r[1] for r in con.execute("PRAGMA table_info(skill_receipts)").fetchall()}
+            if has_receipts
+            else set()
+        )
         if (
             "grounding_rev" in anc_cols
             and "selector_json" in anc_cols
             and "file_sha256" in anc_cols
+            and "taint_mask" in anc_cols
             and "active_grounding_rev" in entry_cols
+            and "intrinsic_taint_mask" in entry_cols
+            and "taint_mask" in src_cols
+            and _entry_sources_unique_includes_origin_ro(con)
+            and "taint_mask" in tomb_cols
             and has_fold
+            and has_receipts
+            and "attestation_mac" in rcpt_cols
         ):
             return
         con.execute("BEGIN IMMEDIATE")
@@ -987,11 +1185,185 @@ def _clamp_derived_origin(
     return _origin_for_rank(min_rank), True
 
 
+def _intrinsic_node_ifc_ro(con: sqlite3.Connection, entry_id: str) -> dict:
+    """Compute single-node IFC taint without traversing outgoing lineage links."""
+    has_arev = _has_column_ro(con, "entries", "active_grounding_rev")
+    has_itm = _has_column_ro(con, "entries", "intrinsic_taint_mask")
+    arev_sel = ", active_grounding_rev" if has_arev else ", 0 AS active_grounding_rev"
+    itm_sel = ", intrinsic_taint_mask" if has_itm else ", 0 AS intrinsic_taint_mask"
+    row = con.execute(
+        f"SELECT id, state, origin{arev_sel}{itm_sel} FROM entries WHERE id = ?",
+        (entry_id,),
+    ).fetchone()
+    if row is None:
+        has_tomb_tm = _has_column_ro(con, "tombstones", "taint_mask")
+        tomb_tm_sel = ", taint_mask" if has_tomb_tm else ", 0 AS taint_mask"
+        tomb = con.execute(
+            f"SELECT id, origin, final_state{tomb_tm_sel} FROM tombstones WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        if tomb is None:
+            mask = TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED
+            return {
+                "exists": False,
+                "is_tombstone": False,
+                "origin": "missing",
+                "intrinsic_taint_mask": mask,
+                "has_clean_witness": False,
+                "source_count": 0,
+                "quarantined_source_count": 0,
+            }
+        mask = taint_for_origin(tomb["origin"]) | int(tomb["taint_mask"] or 0)
+        return {
+            "exists": False,
+            "is_tombstone": True,
+            "origin": tomb["origin"],
+            "intrinsic_taint_mask": mask,
+            "has_clean_witness": (mask == TAINT_CLEAN),
+            "source_count": 0,
+            "quarantined_source_count": 0,
+        }
+
+    row_origin = row["origin"]
+    row_taint = taint_for_origin(row_origin) | int(row["intrinsic_taint_mask"] or 0)
+
+    has_src_tm = _has_column_ro(con, "entry_sources", "taint_mask")
+    if has_src_tm:
+        src_rows = con.execute(
+            "SELECT origin, taint_mask FROM entry_sources WHERE entry_id = ? ORDER BY seq ASC",
+            (entry_id,),
+        ).fetchall()
+    else:
+        src_rows = con.execute(
+            "SELECT origin, 0 AS taint_mask FROM entry_sources WHERE entry_id = ? ORDER BY seq ASC",
+            (entry_id,),
+        ).fetchall()
+
+    eff_src_taints = [
+        (int(sr["taint_mask"] or 0) | taint_for_origin(sr["origin"]))
+        for sr in src_rows
+    ]
+    has_clean_src = any(t == TAINT_CLEAN for t in eff_src_taints)
+    if not eff_src_taints:
+        witness_taint = TAINT_CLEAN
+    elif has_clean_src:
+        witness_taint = TAINT_CLEAN
+    elif any((t & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) == 0 for t in eff_src_taints):
+        witness_taint = TAINT_UNVERIFIED_INFERRED
+    else:
+        witness_taint = TAINT_EXTERNAL_UNTRUSTED
+
+    active_anc_taint = 0
+    if _has_column_ro(con, "entry_anchors", "taint_mask"):
+        active_rev = int(row["active_grounding_rev"] or 0) if "active_grounding_rev" in row.keys() else 0
+        if active_rev > 0:
+            arows = con.execute(
+                "SELECT taint_mask FROM entry_anchors WHERE entry_id = ? AND grounding_rev = ?",
+                (entry_id, active_rev),
+            ).fetchall()
+            for ar in arows:
+                active_anc_taint |= int(ar["taint_mask"] or 0)
+
+    intrinsic = row_taint | active_anc_taint | witness_taint
+    quarantined_cnt = (
+        sum(1 for t in eff_src_taints if (t & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0)
+        if (intrinsic & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) == 0
+        else 0
+    )
+    return {
+        "exists": True,
+        "is_tombstone": False,
+        "origin": row_origin,
+        "intrinsic_taint_mask": intrinsic,
+        "has_clean_witness": has_clean_src and (intrinsic == TAINT_CLEAN),
+        "source_count": len(eff_src_taints),
+        "quarantined_source_count": quarantined_cnt,
+    }
+
+
+def _compute_lineage_taint_ro(
+    con: sqlite3.Connection,
+    entry_id: str,
+    *,
+    extra_links: list[dict] | tuple[dict, ...] = (),
+) -> tuple[int, list[str]]:
+    """Cycle-safe BFS over transitive `derived_from` and `depends_on` ancestors."""
+    seeds: list[str] = []
+    for lk in extra_links:
+        if lk.get("rel_type") in ("derived_from", "depends_on"):
+            tid = lk.get("to_id")
+            if isinstance(tid, str) and tid and tid != entry_id and tid not in seeds:
+                seeds.append(tid)
+    if _has_table_ro(con, "entry_links"):
+        for r in con.execute(
+            "SELECT to_id FROM entry_links WHERE from_id = ? AND rel_type IN ('derived_from', 'depends_on') "
+            "ORDER BY to_id ASC",
+            (entry_id,),
+        ).fetchall():
+            tid = r["to_id"]
+            if tid != entry_id and tid not in seeds:
+                seeds.append(tid)
+
+    q: deque[str] = deque(seeds)
+    visited: set[str] = {entry_id}
+    lineage_mask = TAINT_CLEAN
+    tainted_ancestors: list[str] = []
+    while q:
+        anc_id = q.popleft()
+        if anc_id in visited:
+            continue
+        visited.add(anc_id)
+        node_info = _intrinsic_node_ifc_ro(con, anc_id)
+        n_mask = int(node_info["intrinsic_taint_mask"])
+        if n_mask != TAINT_CLEAN:
+            lineage_mask |= n_mask
+            tainted_ancestors.append(anc_id)
+        if _has_table_ro(con, "entry_links"):
+            for nxt in con.execute(
+                "SELECT to_id FROM entry_links WHERE from_id = ? AND rel_type IN ('derived_from', 'depends_on') "
+                "ORDER BY to_id ASC",
+                (anc_id,),
+            ).fetchall():
+                if nxt["to_id"] not in visited:
+                    q.append(nxt["to_id"])
+    return lineage_mask, tainted_ancestors
+
+
+def evaluate_entry_ifc_ro(
+    con: sqlite3.Connection,
+    entry_id: str,
+    *,
+    extra_links: list[dict] | tuple[dict, ...] = (),
+) -> dict:
+    """Evaluate full source-level + revision-level + transitive lineage IFC taint for `entry_id`."""
+    own = _intrinsic_node_ifc_ro(con, entry_id)
+    lineage_mask, tainted_ancestors = _compute_lineage_taint_ro(con, entry_id, extra_links=extra_links)
+    eff_mask = int(own["intrinsic_taint_mask"]) | lineage_mask
+    return {
+        "entry_id": entry_id,
+        "exists": own["exists"],
+        "is_tombstone": own["is_tombstone"],
+        "intrinsic_taint_mask": int(own["intrinsic_taint_mask"]),
+        "lineage_taint_mask": lineage_mask,
+        "effective_taint_mask": eff_mask,
+        "taint_labels": format_taint_labels(eff_mask),
+        "is_clean": eff_mask == TAINT_CLEAN,
+        "has_external_taint": (eff_mask & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0,
+        "has_clean_witness": bool(own["has_clean_witness"]) and (lineage_mask == TAINT_CLEAN),
+        "source_count": int(own["source_count"]),
+        "quarantined_source_count": int(own["quarantined_source_count"]),
+        "tainted_ancestors": tainted_ancestors,
+    }
+
+
 def _cascade_clamp_descendants(con: sqlite3.Connection, root_parent_id: str, parent_rank: int) -> None:
-    queue = [(root_parent_id, parent_rank)]
-    visited = set()
-    while queue:
-        pid, p_rank = queue.pop(0)
+    has_anc_tm = _has_column_ro(con, "entry_anchors", "taint_mask")
+    has_ent_itm = _has_column_ro(con, "entries", "intrinsic_taint_mask")
+    parent_taint = taint_for_origin(_origin_for_rank(parent_rank))
+    q: deque[tuple[str, int]] = deque([(root_parent_id, parent_rank)])
+    visited: set[str] = set()
+    while q:
+        pid, p_rank = q.popleft()
         if pid in visited:
             continue
         visited.add(pid)
@@ -1005,8 +1377,30 @@ def _cascade_clamp_descendants(con: sqlite3.Connection, root_parent_id: str, par
             c_rank = ES.ORIGIN_RANK[ch["origin"]]
             if p_rank < c_rank:
                 new_origin = _origin_for_rank(p_rank)
-                con.execute("UPDATE entries SET origin = ? WHERE id = ?", (new_origin, cid))
-                queue.append((cid, p_rank))
+                if has_ent_itm:
+                    con.execute(
+                        "UPDATE entries SET origin = ?, intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
+                        (new_origin, parent_taint, cid),
+                    )
+                else:
+                    con.execute("UPDATE entries SET origin = ? WHERE id = ?", (new_origin, cid))
+                if has_anc_tm and parent_taint != 0:
+                    con.execute(
+                        "UPDATE entry_anchors SET taint_mask = (taint_mask | ?) WHERE entry_id = ?",
+                        (parent_taint, cid),
+                    )
+                q.append((cid, p_rank))
+            elif parent_taint != 0:
+                if has_ent_itm:
+                    con.execute(
+                        "UPDATE entries SET intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
+                        (parent_taint, cid),
+                    )
+                if has_anc_tm:
+                    con.execute(
+                        "UPDATE entry_anchors SET taint_mask = (taint_mask | ?) WHERE entry_id = ?",
+                        (parent_taint, cid),
+                    )
 
 
 def _content_sha(text: str, payload_json: str | None) -> str:
@@ -1025,13 +1419,37 @@ def _insert_source(
     proposed_at: str,
     content_hash: str,
     excerpt: str,
+    taint_mask: int | None = None,
 ) -> None:
-    con.execute(
-        "INSERT OR IGNORE INTO entry_sources("
-        "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (entry_id, agent, session, ref, origin, proposed_at, content_hash, excerpt),
+    eff_taint = (
+        (int(taint_mask) | taint_for_origin(origin))
+        if taint_mask is not None
+        else taint_for_origin(origin)
     )
+    if _has_column_ro(con, "entry_sources", "taint_mask"):
+        if _entry_sources_unique_includes_origin_ro(con):
+            con.execute(
+                "INSERT INTO entry_sources("
+                "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(entry_id, agent, session, ref, origin, content_sha256) DO UPDATE SET "
+                "taint_mask = (entry_sources.taint_mask | excluded.taint_mask)",
+                (entry_id, agent, session, ref, origin, proposed_at, content_hash, excerpt, eff_taint),
+            )
+        else:
+            con.execute(
+                "INSERT OR IGNORE INTO entry_sources("
+                "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (entry_id, agent, session, ref, origin, proposed_at, content_hash, excerpt, eff_taint),
+            )
+    else:
+        con.execute(
+            "INSERT OR IGNORE INTO entry_sources("
+            "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (entry_id, agent, session, ref, origin, proposed_at, content_hash, excerpt),
+        )
 
 
 def _clean_source_agent(agent: object, default: str = "cli") -> str:
@@ -1121,39 +1539,71 @@ def _insert_anchor_revision_tx(
     grounding_rev: int = 1,
     verified_at: str | None = None,
     evidence_ref: str | None = None,
+    taint_mask: int | None = None,
 ) -> None:
     if grounding_rev < 1 or grounding_rev > _SQLITE_MAX_INT64:
         raise ES.EntryValidationError(f"grounding_rev out of range: {grounding_rev}")
     _dedup_resolved_anchors(resolved_anchors)
+    has_anc_tm = _has_column_ro(con, "entry_anchors", "taint_mask")
+    eff_taint = int(taint_mask) if taint_mask is not None else evaluate_entry_ifc_ro(con, entry_id)["effective_taint_mask"]
     for anc in resolved_anchors:
         eff_ts = verified_at if verified_at is not None else anc["verified_at"]
         raw_ref = evidence_ref if evidence_ref is not None else (anc.get("evidence_ref") or "")
         eff_ref = _clean_evidence_ref(raw_ref)
-        con.execute(
-            "INSERT INTO entry_anchors("
-            "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
-            "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
-            "file_sha256, sig_hash, body_hash, signature_json, evidence_ref"
-            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                entry_id,
-                int(grounding_rev),
-                anc["repo_root"],
-                anc["rel_path"],
-                anc["anchor_kind"],
-                anc.get("selector_json") or "[]",
-                anc["anchor_hash"],
-                anc["commit_sha"],
-                eff_ts,
-                anc.get("analyzer_id") or "",
-                anc.get("analyzer_version") or "",
-                anc.get("file_sha256") or "",
-                anc.get("sig_hash") or "",
-                anc.get("body_hash") or "",
-                anc.get("signature_json") or "",
-                eff_ref,
-            ),
-        )
+        anc_tm = int(anc.get("taint_mask")) | eff_taint if anc.get("taint_mask") is not None else eff_taint
+        if has_anc_tm:
+            con.execute(
+                "INSERT INTO entry_anchors("
+                "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+                "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+                "file_sha256, sig_hash, body_hash, signature_json, evidence_ref, taint_mask"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry_id,
+                    int(grounding_rev),
+                    anc["repo_root"],
+                    anc["rel_path"],
+                    anc["anchor_kind"],
+                    anc.get("selector_json") or "[]",
+                    anc["anchor_hash"],
+                    anc["commit_sha"],
+                    eff_ts,
+                    anc.get("analyzer_id") or "",
+                    anc.get("analyzer_version") or "",
+                    anc.get("file_sha256") or "",
+                    anc.get("sig_hash") or "",
+                    anc.get("body_hash") or "",
+                    anc.get("signature_json") or "",
+                    eff_ref,
+                    anc_tm,
+                ),
+            )
+        else:
+            con.execute(
+                "INSERT INTO entry_anchors("
+                "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+                "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+                "file_sha256, sig_hash, body_hash, signature_json, evidence_ref"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    entry_id,
+                    int(grounding_rev),
+                    anc["repo_root"],
+                    anc["rel_path"],
+                    anc["anchor_kind"],
+                    anc.get("selector_json") or "[]",
+                    anc["anchor_hash"],
+                    anc["commit_sha"],
+                    eff_ts,
+                    anc.get("analyzer_id") or "",
+                    anc.get("analyzer_version") or "",
+                    anc.get("file_sha256") or "",
+                    anc.get("sig_hash") or "",
+                    anc.get("body_hash") or "",
+                    anc.get("signature_json") or "",
+                    eff_ref,
+                ),
+            )
     if _has_column_ro(con, "entries", "active_grounding_rev"):
         con.execute(
             "UPDATE entries SET active_grounding_rev = ? WHERE id = ?",
@@ -1186,16 +1636,19 @@ def _normalize_anchor_row_dict(raw_row: dict) -> dict:
         "body_hash": raw_row.get("body_hash") or "",
         "signature_json": raw_row.get("signature_json") or "",
         "evidence_ref": raw_row.get("evidence_ref") or "",
+        "taint_mask": int(raw_row.get("taint_mask") or 0),
     }
 
 
 def _fetch_entry_anchors_ro(con: sqlite3.Connection, entry_id: str) -> tuple[list[dict], list[dict], int]:
     """Return `(latest_anchors, all_history_anchors, active_grounding_rev)` on both v2.0 and v2.1 DBs."""
+    has_tm = _has_column_ro(con, "entry_anchors", "taint_mask")
+    tm_sel = ", taint_mask" if has_tm else ", 0 AS taint_mask"
     if _has_column_ro(con, "entry_anchors", "grounding_rev"):
         rows = con.execute(
             "SELECT grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
             "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
-            "file_sha256, sig_hash, body_hash, signature_json, evidence_ref "
+            f"file_sha256, sig_hash, body_hash, signature_json, evidence_ref{tm_sel} "
             "FROM entry_anchors WHERE entry_id = ? "
             "ORDER BY grounding_rev ASC, repo_root ASC, rel_path ASC, anchor_kind ASC, selector_json ASC",
             (entry_id,),
@@ -1204,7 +1657,8 @@ def _fetch_entry_anchors_ro(con: sqlite3.Connection, entry_id: str) -> tuple[lis
         rows = con.execute(
             "SELECT 1 AS grounding_rev, repo_root, rel_path, anchor_kind, '[]' AS selector_json, "
             "anchor_hash, commit_sha, verified_at, '' AS analyzer_id, '' AS analyzer_version, "
-            "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, '' AS evidence_ref "
+            "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, "
+            "'' AS evidence_ref, 0 AS taint_mask "
             "FROM entry_anchors WHERE entry_id = ? ORDER BY repo_root ASC, rel_path ASC",
             (entry_id,),
         ).fetchall()
@@ -1248,7 +1702,12 @@ def _propose_validated_tx(
                 "fold_context candidate_entries cannot retract or contest existing entries; use propose_entries"
             )
 
-    tomb = con.execute("SELECT final_state FROM tombstones WHERE id = ?", (eid,)).fetchone()
+    has_tomb_tm = _has_column_ro(con, "tombstones", "taint_mask")
+    tomb_tm_sel = ", taint_mask" if has_tomb_tm else ", 0 AS taint_mask"
+    tomb = con.execute(
+        f"SELECT final_state, origin{tomb_tm_sel} FROM tombstones WHERE id = ?",
+        (eid,),
+    ).fetchone()
     if tomb is not None and tomb["final_state"] == "rejected":
         return {"id": eid, "status": "already_rejected", "state": "rejected"}
 
@@ -1282,6 +1741,9 @@ def _propose_validated_tx(
                 "origin": existing["origin"],
                 "origin_clamped": False,
             }
+        # Source-level IFC: record taint strictly on the new entry_sources row;
+        # never taint an already-confirmed entry's clean grounding_rev or entries.origin (Taint DoS immunity).
+        prop_lineage_taint, _ = _compute_lineage_taint_ro(con, eid, extra_links=effective_links)
         _insert_source(
             con,
             entry_id=eid,
@@ -1292,6 +1754,7 @@ def _propose_validated_tx(
             proposed_at=entry["recorded_at"],
             content_hash=c_sha,
             excerpt=entry["excerpt"],
+            taint_mask=taint_for_origin(entry["origin"]) | prop_lineage_taint,
         )
         return {
             "id": eid,
@@ -1301,6 +1764,8 @@ def _propose_validated_tx(
             "origin_clamped": False,
         }
 
+    prior_tomb_taint = TAINT_CLEAN
+    has_ent_itm = _has_column_ro(con, "entries", "intrinsic_taint_mask")
     if existing is None:
         resolved_anchors = (
             list(pre_resolved_anchors)
@@ -1310,30 +1775,58 @@ def _propose_validated_tx(
             )
         )
         if tomb is not None and tomb["final_state"] != "rejected":
+            prior_tomb_taint = int(tomb["taint_mask"] or 0) | taint_for_origin(tomb["origin"])
+            if (tomb["origin"] == "external_doc" or (prior_tomb_taint & TAINT_EXTERNAL_UNTRUSTED) != 0) and clamped_origin != "external_doc":
+                clamped_origin = "external_doc"
+                was_clamped = entry["origin"] != "external_doc"
             con.execute(
                 "DELETE FROM tombstones WHERE id = ? AND final_state != 'rejected'",
                 (eid,),
             )
-        con.execute(
-            "INSERT INTO entries("
-            "id, kind, name, text, why, project, state, origin, "
-            "valid_from, valid_until, recorded_at, event_time, payload_json"
-            ") VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)",
-            (
-                eid,
-                entry["kind"],
-                entry["name"],
-                entry["text"],
-                entry["why"],
-                entry["project"],
-                clamped_origin,
-                entry["valid_from"],
-                entry["valid_until"],
-                entry["recorded_at"],
-                entry.get("event_time", ""),
-                entry["payload_json"],
-            ),
-        )
+        own_intrinsic = taint_for_origin(clamped_origin) | prior_tomb_taint
+        if has_ent_itm:
+            con.execute(
+                "INSERT INTO entries("
+                "id, kind, name, text, why, project, state, origin, "
+                "valid_from, valid_until, recorded_at, event_time, payload_json, intrinsic_taint_mask"
+                ") VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    eid,
+                    entry["kind"],
+                    entry["name"],
+                    entry["text"],
+                    entry["why"],
+                    entry["project"],
+                    clamped_origin,
+                    entry["valid_from"],
+                    entry["valid_until"],
+                    entry["recorded_at"],
+                    entry.get("event_time", ""),
+                    entry["payload_json"],
+                    own_intrinsic,
+                ),
+            )
+        else:
+            con.execute(
+                "INSERT INTO entries("
+                "id, kind, name, text, why, project, state, origin, "
+                "valid_from, valid_until, recorded_at, event_time, payload_json"
+                ") VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?, ?, ?, ?, ?)",
+                (
+                    eid,
+                    entry["kind"],
+                    entry["name"],
+                    entry["text"],
+                    entry["why"],
+                    entry["project"],
+                    clamped_origin,
+                    entry["valid_from"],
+                    entry["valid_until"],
+                    entry["recorded_at"],
+                    entry.get("event_time", ""),
+                    entry["payload_json"],
+                ),
+            )
         for lk in effective_links:
             con.execute(
                 "INSERT OR IGNORE INTO entry_links(from_id, to_id, rel_type, created_at) "
@@ -1345,8 +1838,17 @@ def _propose_validated_tx(
                 "INSERT OR IGNORE INTO entry_tags(entry_id, tag) VALUES (?, ?)",
                 (eid, tg),
             )
+        lineage_taint, _ = _compute_lineage_taint_ro(con, eid)
+        eff_taint = own_intrinsic | lineage_taint
         if resolved_anchors:
-            _insert_anchor_revision_tx(con, eid, resolved_anchors, grounding_rev=1)
+            _insert_anchor_revision_tx(
+                con,
+                eid,
+                resolved_anchors,
+                grounding_rev=1,
+                taint_mask=eff_taint,
+            )
+        src_taint = taint_for_origin(entry["origin"]) | lineage_taint | prior_tomb_taint
         status = "created"
     elif existing["state"] == "draft":
         if from_fold:
@@ -1373,10 +1875,32 @@ def _propose_validated_tx(
             con.execute("UPDATE entries SET origin = ? WHERE id = ?", (merged_origin, eid))
             _cascade_clamp_descendants(con, eid, eff_rank)
         clamped_origin = merged_origin
+        lineage_taint, _ = _compute_lineage_taint_ro(con, eid)
+        declared_lineage_taint, _ = _compute_lineage_taint_ro(con, eid, extra_links=effective_links)
+        eff_taint = taint_for_origin(clamped_origin) | lineage_taint | declared_lineage_taint
+        if has_ent_itm and eff_taint != 0:
+            con.execute(
+                "UPDATE entries SET intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
+                (eff_taint, eid),
+            )
+        if eff_taint != 0 and _has_column_ro(con, "entry_anchors", "taint_mask"):
+            con.execute(
+                "UPDATE entry_anchors SET taint_mask = (taint_mask | ?) WHERE entry_id = ?",
+                (eff_taint, eid),
+            )
+        src_taint = taint_for_origin(entry["origin"]) | declared_lineage_taint
         status = "updated_draft"
     elif existing["state"] == "superseded":
-        # superseded -> reopen cleanly as draft; reset execution outcome counters
-        # alongside review/stale state so re-drafted entries match draft export invariants.
+        # superseded -> reopen cleanly as draft; preserve full prior effective IFC taint mask
+        # (including UNVERIFIED_INFERRED & EXTERNAL_UNTRUSTED) and purge outcomes + skill receipts.
+        prior_ifc = evaluate_entry_ifc_ro(con, eid)
+        prior_full_taint = int(prior_ifc["effective_taint_mask"])
+        if existing["origin"] == "external_doc" or (prior_full_taint & TAINT_EXTERNAL_UNTRUSTED) != 0:
+            clamped_origin = "external_doc"
+            was_clamped = entry["origin"] != "external_doc"
+        elif (prior_full_taint & TAINT_UNVERIFIED_INFERRED) != 0 and ES.ORIGIN_RANK[clamped_origin] > ES.ORIGIN_RANK["agent_inferred"]:
+            clamped_origin = "agent_inferred"
+            was_clamped = ES.ORIGIN_RANK[clamped_origin] < ES.ORIGIN_RANK[entry["origin"]]
         resolved_anchors = (
             list(pre_resolved_anchors)
             if pre_resolved_anchors is not None
@@ -1384,22 +1908,43 @@ def _propose_validated_tx(
                 [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
             )
         )
-        con.execute(
-            "UPDATE entries SET state = 'draft', why = ?, origin = ?, valid_from = ?, "
-            "valid_until = ?, recorded_at = ?, event_time = ?, superseded_at = NULL, reviewed_at = '', "
-            "reviewed_by = '', stale_reason = '', used_count = 0, helped_count = 0, "
-            "failed_count = 0, last_used_at = NULL WHERE id = ?",
-            (
-                entry["why"],
-                clamped_origin,
-                entry["valid_from"],
-                entry["valid_until"],
-                entry["recorded_at"],
-                entry.get("event_time", ""),
-                eid,
-            ),
-        )
+        own_intrinsic = taint_for_origin(clamped_origin) | prior_full_taint
+        if has_ent_itm:
+            con.execute(
+                "UPDATE entries SET state = 'draft', why = ?, origin = ?, valid_from = ?, "
+                "valid_until = ?, recorded_at = ?, event_time = ?, superseded_at = NULL, reviewed_at = '', "
+                "reviewed_by = '', stale_reason = '', used_count = 0, helped_count = 0, "
+                "failed_count = 0, last_used_at = NULL, intrinsic_taint_mask = ? WHERE id = ?",
+                (
+                    entry["why"],
+                    clamped_origin,
+                    entry["valid_from"],
+                    entry["valid_until"],
+                    entry["recorded_at"],
+                    entry.get("event_time", ""),
+                    own_intrinsic,
+                    eid,
+                ),
+            )
+        else:
+            con.execute(
+                "UPDATE entries SET state = 'draft', why = ?, origin = ?, valid_from = ?, "
+                "valid_until = ?, recorded_at = ?, event_time = ?, superseded_at = NULL, reviewed_at = '', "
+                "reviewed_by = '', stale_reason = '', used_count = 0, helped_count = 0, "
+                "failed_count = 0, last_used_at = NULL WHERE id = ?",
+                (
+                    entry["why"],
+                    clamped_origin,
+                    entry["valid_from"],
+                    entry["valid_until"],
+                    entry["recorded_at"],
+                    entry.get("event_time", ""),
+                    eid,
+                ),
+            )
         con.execute("DELETE FROM outcome_events WHERE entry_id = ?", (eid,))
+        if _has_table_ro(con, "skill_receipts"):
+            con.execute("DELETE FROM skill_receipts WHERE entry_id = ?", (eid,))
         con.execute(
             "DELETE FROM entry_links WHERE from_id = ? AND rel_type != 'derived_from'",
             (eid,),
@@ -1418,6 +1963,8 @@ def _propose_validated_tx(
                 "INSERT OR IGNORE INTO entry_tags(entry_id, tag) VALUES (?, ?)",
                 (eid, tg),
             )
+        lineage_taint, _ = _compute_lineage_taint_ro(con, eid)
+        eff_taint = own_intrinsic | lineage_taint
         if resolved_anchors:
             _insert_anchor_revision_tx(
                 con,
@@ -1425,12 +1972,14 @@ def _propose_validated_tx(
                 resolved_anchors,
                 grounding_rev=next_rev,
                 evidence_ref="reopened_draft",
+                taint_mask=eff_taint,
             )
         elif prev_max > 0:
             # Preserve append-only historical revisions in entry_anchors; advance active_grounding_rev to an empty revision.
             con.execute("UPDATE entries SET active_grounding_rev = ? WHERE id = ?", (next_rev, eid))
         if ES.ORIGIN_RANK[clamped_origin] < ES.ORIGIN_RANK[existing["origin"]]:
             _cascade_clamp_descendants(con, eid, ES.ORIGIN_RANK[clamped_origin])
+        src_taint = taint_for_origin(entry["origin"]) | lineage_taint | prior_full_taint
         status = "reopened_draft"
     else:
         raise StoreError(f"cannot re-propose entry in state {existing['state']!r}")
@@ -1445,6 +1994,7 @@ def _propose_validated_tx(
         proposed_at=entry["recorded_at"],
         content_hash=c_sha,
         excerpt=entry["excerpt"],
+        taint_mask=src_taint,
     )
     return {
         "id": eid,
@@ -1917,17 +2467,65 @@ def transition_state(
             con.close()
 
 
-def _row_to_entry(con: sqlite3.Connection, row: sqlite3.Row) -> dict:
+def _trusted_evidence_sources(ent: dict) -> tuple[list[dict], set[tuple[str, str]]]:
+    """Quarantine post-hoc `EXTERNAL_UNTRUSTED` duplicate source rows & their `(agent, session)` keys on non-external entries."""
+    sources = list(ent.get("sources") or ())
+    if not sources:
+        return [], set()
+    ent_mask = int(ent.get("ifc_taint_mask") if ent.get("ifc_taint_mask") is not None else taint_for_origin(ent.get("origin", "")))
+    if (ent_mask & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0 or ent.get("origin") == "external_doc":
+        return sources, set()
+    trusted: list[dict] = []
+    quarantined_sessions: set[tuple[str, str]] = set()
+    for s in sources:
+        stm = int(s.get("taint_mask") or 0) | taint_for_origin(s.get("origin", ""))
+        if (stm & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0 or s.get("quarantined"):
+            ag = str(s.get("agent") or "").strip()
+            sess = str(s.get("session") or "").strip()
+            if ag and sess:
+                quarantined_sessions.add((ag, sess))
+        else:
+            trusted.append(s)
+    return trusted, quarantined_sessions
+
+
+def _row_to_entry(
+    con: sqlite3.Connection,
+    row: sqlite3.Row,
+    *,
+    include_quarantined_excerpts: bool = False,
+) -> dict:
     d = dict(row)
     d["payload"] = json.loads(d["payload_json"]) if d.get("payload_json") else None
-    d["sources"] = [
-        dict(r)
-        for r in con.execute(
-            "SELECT agent, session, ref, origin, proposed_at, content_sha256, excerpt "
+    ifc = evaluate_entry_ifc_ro(con, d["id"])
+    ent_eff_mask = int(ifc["effective_taint_mask"])
+    ent_is_non_ext = (ent_eff_mask & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) == 0 and d.get("origin") != "external_doc"
+
+    has_src_tm = _has_column_ro(con, "entry_sources", "taint_mask")
+    if has_src_tm:
+        src_rows = con.execute(
+            "SELECT agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask "
             "FROM entry_sources WHERE entry_id = ? ORDER BY seq ASC",
             (d["id"],),
         ).fetchall()
-    ]
+    else:
+        src_rows = con.execute(
+            "SELECT agent, session, ref, origin, proposed_at, content_sha256, excerpt, 0 AS taint_mask "
+            "FROM entry_sources WHERE entry_id = ? ORDER BY seq ASC",
+            (d["id"],),
+        ).fetchall()
+    sources_list: list[dict] = []
+    for r in src_rows:
+        sd = dict(r)
+        stm = int(sd.get("taint_mask") or 0) | taint_for_origin(sd["origin"])
+        sd["taint_mask"] = stm
+        is_quarantined = ent_is_non_ext and (stm & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0
+        if is_quarantined:
+            sd["quarantined"] = True
+            if not include_quarantined_excerpts:
+                sd["excerpt"] = ""
+        sources_list.append(sd)
+    d["sources"] = sources_list
     d["links"] = [
         dict(r)
         for r in con.execute(
@@ -1940,6 +2538,8 @@ def _row_to_entry(con: sqlite3.Connection, row: sqlite3.Row) -> dict:
     d["anchors"] = latest_ancs
     d["grounding_rev"] = active_rev
     d["anchor_history"] = history_ancs
+    d["ifc_taint_mask"] = ent_eff_mask
+    d["ifc_taint_labels"] = list(ifc["taint_labels"])
     if _has_table_ro(con, "entry_tags"):
         d["tags"] = [
             r["tag"]
@@ -1981,6 +2581,7 @@ def get_entry(
     *,
     include_evidence: bool | str = False,
     evidence_query: str = "",
+    include_quarantined_excerpts: bool = False,
 ) -> dict | None:
     """Read-only fetch of one entry with all sources, links, anchors, tags, and optional evidence."""
     if not isinstance(include_evidence, bool) and include_evidence != "excerpt":
@@ -1996,7 +2597,7 @@ def get_entry(
             row = con.execute("SELECT * FROM entries WHERE id = ?", (entry_id,)).fetchone()
             if row is None:
                 return None
-            ent = _row_to_entry(con, row)
+            ent = _row_to_entry(con, row, include_quarantined_excerpts=include_quarantined_excerpts)
     except sqlite3.DatabaseError:
         return None
     finally:
@@ -2005,21 +2606,25 @@ def get_entry(
     if ent is not None and include_evidence:
         from lydite import transcripts
 
+        trusted_srcs, quar_sessions = _trusted_evidence_sources(ent)
         if include_evidence == "excerpt":
             ev_list = transcripts.fetch_entry_evidence_ro(
                 root,
-                ent["sources"],
+                trusted_srcs,
                 query=evidence_query or ent["text"],
                 allow_transcript_lookup=False,
+                quarantined_sessions=quar_sessions,
             )
             if ev_list:
                 ent["evidence"] = ev_list
         else:
+            has_ext_taint = (int(ent.get("ifc_taint_mask") or 0) & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) != 0
             ent["evidence"] = transcripts.fetch_entry_evidence_ro(
                 root,
-                ent["sources"],
+                trusted_srcs,
                 query=evidence_query or ent["text"],
-                allow_transcript_lookup=(ent["state"] == "confirmed" and ent["origin"] != "external_doc"),
+                allow_transcript_lookup=(ent["state"] == "confirmed" and ent["origin"] != "external_doc" and not has_ext_taint),
+                quarantined_sessions=quar_sessions,
             )
     return ent
 
@@ -2961,18 +3566,23 @@ def search_entries(
         for idx, ent in enumerate(results):
             if attached_ev_count >= eff_ev_cap:
                 break
+            trusted_srcs, quar_sessions = _trusted_evidence_sources(ent)
             if ev_mode == "excerpt":
                 ev_list = transcripts.fetch_entry_evidence_ro(
                     root,
-                    ent["sources"],
+                    trusted_srcs,
                     query=q or ent["text"],
                     allow_transcript_lookup=False,
+                    quarantined_sessions=quar_sessions,
                 )
                 if ev_list:
                     ent["evidence"] = ev_list
                     attached_ev_count += 1
             else:
-                allow_tx = ent["state"] == "confirmed" and ent["origin"] != "external_doc"
+                has_ext_taint = (
+                    int(ent.get("ifc_taint_mask") or 0) & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)
+                ) != 0
+                allow_tx = ent["state"] == "confirmed" and ent["origin"] != "external_doc" and not has_ext_taint
                 is_weak_auto_tail = False
                 if include_evidence == "auto" and idx >= 2 and q:
                     ms = ent.get("match_signals") or {}
@@ -2985,9 +3595,10 @@ def search_entries(
                         allow_tx = False
                 ev_list = transcripts.fetch_entry_evidence_ro(
                     root,
-                    ent["sources"],
+                    trusted_srcs,
                     query=q or ent["text"],
                     allow_transcript_lookup=allow_tx,
+                    quarantined_sessions=quar_sessions,
                 )
                 if is_weak_auto_tail:
                     if ev_list:
@@ -3642,14 +4253,24 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
             ).fetchall():
                 records.append({"type": "project", **dict(r)})
 
-            for r in con.execute(
-                "SELECT id, kind, origin, final_state, archived_at "
-                "FROM tombstones ORDER BY id ASC"
-            ).fetchall():
-                records.append({"type": "tombstone", **dict(r)})
+            if _has_column_ro(con, "tombstones", "taint_mask"):
+                tomb_rows = con.execute(
+                    "SELECT id, kind, origin, final_state, archived_at, taint_mask "
+                    "FROM tombstones ORDER BY id ASC"
+                ).fetchall()
+            else:
+                tomb_rows = con.execute(
+                    "SELECT id, kind, origin, final_state, archived_at, 0 AS taint_mask "
+                    "FROM tombstones ORDER BY id ASC"
+                ).fetchall()
+            for r in tomb_rows:
+                td = dict(r)
+                td["taint_mask"] = int(td.get("taint_mask") or 0) | taint_for_origin(td["origin"])
+                records.append({"type": "tombstone", **td})
 
             has_ev_col = _has_column_ro(con, "entries", "event_time")
             has_arev_col = _has_column_ro(con, "entries", "active_grounding_rev")
+            has_itm_col = _has_column_ro(con, "entries", "intrinsic_taint_mask")
             ev_sel = "event_time, " if has_ev_col else "'' AS event_time, "
             if has_arev_col:
                 arev_sel = ", active_grounding_rev"
@@ -3663,20 +4284,33 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                     ", CASE WHEN EXISTS(SELECT 1 FROM entry_anchors ea WHERE ea.entry_id = entries.id) "
                     "THEN 1 ELSE 0 END AS active_grounding_rev"
                 )
+            itm_sel = ", intrinsic_taint_mask" if has_itm_col else ", 0 AS intrinsic_taint_mask"
             for r in con.execute(
                 "SELECT id, kind, name, text, why, project, state, origin, valid_from, valid_until, "
                 f"recorded_at, {ev_sel}superseded_at, reviewed_at, reviewed_by, stale_reason, payload_json, "
-                f"used_count, helped_count, failed_count, last_used_at{arev_sel} "
+                f"used_count, helped_count, failed_count, last_used_at{arev_sel}{itm_sel} "
                 "FROM entries ORDER BY id ASC"
             ).fetchall():
-                records.append({"type": "entry", **dict(r)})
+                ed = dict(r)
+                ed["intrinsic_taint_mask"] = int(ed.get("intrinsic_taint_mask") or 0) | taint_for_origin(ed["origin"])
+                records.append({"type": "entry", **ed})
 
-            for r in con.execute(
-                "SELECT entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt "
-                "FROM entry_sources "
-                "ORDER BY entry_id ASC, proposed_at ASC, agent ASC, session ASC, ref ASC, content_sha256 ASC"
-            ).fetchall():
-                records.append({"type": "entry_source", **dict(r)})
+            if _has_column_ro(con, "entry_sources", "taint_mask"):
+                src_rows = con.execute(
+                    "SELECT entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask "
+                    "FROM entry_sources "
+                    "ORDER BY entry_id ASC, proposed_at ASC, agent ASC, session ASC, ref ASC, origin ASC, content_sha256 ASC"
+                ).fetchall()
+            else:
+                src_rows = con.execute(
+                    "SELECT entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, 0 AS taint_mask "
+                    "FROM entry_sources "
+                    "ORDER BY entry_id ASC, proposed_at ASC, agent ASC, session ASC, ref ASC, origin ASC, content_sha256 ASC"
+                ).fetchall()
+            for r in src_rows:
+                sd = dict(r)
+                sd["taint_mask"] = int(sd.get("taint_mask") or 0) | taint_for_origin(sd["origin"])
+                records.append({"type": "entry_source", **sd})
 
             for r in con.execute(
                 "SELECT from_id, to_id, rel_type, created_at "
@@ -3684,11 +4318,13 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
             ).fetchall():
                 records.append({"type": "entry_link", **dict(r)})
 
+            has_anc_tm = _has_column_ro(con, "entry_anchors", "taint_mask")
+            anc_tm_sel = ", taint_mask" if has_anc_tm else ", 0 AS taint_mask"
             if _has_column_ro(con, "entry_anchors", "grounding_rev"):
                 anc_rows = con.execute(
                     "SELECT entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
                     "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
-                    "file_sha256, sig_hash, body_hash, signature_json, evidence_ref "
+                    f"file_sha256, sig_hash, body_hash, signature_json, evidence_ref{anc_tm_sel} "
                     "FROM entry_anchors "
                     "ORDER BY entry_id ASC, grounding_rev ASC, repo_root ASC, rel_path ASC, "
                     "anchor_kind ASC, selector_json ASC"
@@ -3697,11 +4333,21 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                 anc_rows = con.execute(
                     "SELECT entry_id, 1 AS grounding_rev, repo_root, rel_path, anchor_kind, '[]' AS selector_json, "
                     "anchor_hash, commit_sha, verified_at, '' AS analyzer_id, '' AS analyzer_version, "
-                    "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, '' AS evidence_ref "
+                    "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, "
+                    "'' AS evidence_ref, 0 AS taint_mask "
                     "FROM entry_anchors ORDER BY entry_id ASC, repo_root ASC, rel_path ASC"
                 ).fetchall()
+            legacy_anc_ifc_cache: dict[str, int] = {}
             for r in anc_rows:
-                records.append({"type": "entry_anchor", **dict(r)})
+                ad = dict(r)
+                if has_anc_tm:
+                    ad["taint_mask"] = int(ad.get("taint_mask") or 0)
+                else:
+                    aeid = ad["entry_id"]
+                    if aeid not in legacy_anc_ifc_cache:
+                        legacy_anc_ifc_cache[aeid] = int(evaluate_entry_ifc_ro(con, aeid)["effective_taint_mask"])
+                    ad["taint_mask"] = legacy_anc_ifc_cache[aeid]
+                records.append({"type": "entry_anchor", **ad})
 
             for r in con.execute(
                 "SELECT entry_id, session, outcome, recorded_at "
@@ -3731,6 +4377,17 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                     "FROM dead_ends ORDER BY dead_end_id ASC"
                 ).fetchall():
                     records.append({"type": "dead_end", **dict(r)})
+
+            if _has_table_ro(con, "skill_receipts"):
+                has_mac = _has_column_ro(con, "skill_receipts", "attestation_mac")
+                mac_sel = ", attestation_mac" if has_mac else ", '' AS attestation_mac"
+                for r in con.execute(
+                    "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
+                    "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
+                    f"verifier_kind, recorded_at{mac_sel} "
+                    "FROM skill_receipts ORDER BY receipt_id ASC"
+                ).fetchall():
+                    records.append({"type": "skill_receipt", **dict(r)})
     finally:
         con.close()
 
@@ -3811,6 +4468,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
         "fold_checkpoint": [],
         "dead_end": [],
         "fold_episode": [],
+        "skill_receipt": [],
     }
     saw_meta = False
     seen_projects: set[str] = set()
@@ -3820,6 +4478,8 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
     seen_dead_ends: set[str] = set()
     seen_dead_end_slots: set[tuple[str, str, str]] = set()
     seen_episodes: set[str] = set()
+    seen_receipts: set[str] = set()
+    seen_receipt_slots: set[tuple[str, str, str, str]] = set()
 
     for line_no, raw_line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
         line = raw_line.strip()
@@ -3912,6 +4572,23 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 raise ES.EntryValidationError(f"invalid tombstone origin: {origin!r}")
             if final_state not in _VALID_TOMBSTONE_FINAL_STATES:
                 raise ES.EntryValidationError(f"invalid tombstone final_state: {final_state!r}")
+            base_tomb_tm = taint_for_origin(origin)
+            raw_tomb_tm = rec.get("taint_mask")
+            if raw_tomb_tm is None:
+                tomb_tm = base_tomb_tm
+            else:
+                if (
+                    isinstance(raw_tomb_tm, bool)
+                    or not isinstance(raw_tomb_tm, int)
+                    or raw_tomb_tm < 0
+                    or raw_tomb_tm > ALL_TAINT_BITS
+                ):
+                    raise ES.EntryValidationError(f"invalid tombstone.taint_mask: {raw_tomb_tm!r}")
+                if (raw_tomb_tm & base_tomb_tm) != base_tomb_tm:
+                    raise ES.EntryValidationError(
+                        f"tombstone.taint_mask ({raw_tomb_tm}) downgrades origin {origin!r} taint ({base_tomb_tm})"
+                    )
+                tomb_tm = raw_tomb_tm
             parsed["tombstone"].append(
                 {
                     "id": tid,
@@ -3919,6 +4596,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "origin": origin,
                     "final_state": final_state,
                     "archived_at": ES.normalize_utc(rec.get("archived_at", "")),
+                    "taint_mask": tomb_tm,
                 }
             )
         elif rtype == "entry":
@@ -4057,6 +4735,26 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 ):
                     raise ES.EntryValidationError(f"invalid entry.active_grounding_rev: {raw_active_rev!r}")
 
+            base_ent_tm = taint_for_origin(origin)
+            raw_ent_itm = rec.get("intrinsic_taint_mask")
+            if raw_ent_itm is None:
+                ent_itm = base_ent_tm
+                ent_itm_explicit = False
+            else:
+                if (
+                    isinstance(raw_ent_itm, bool)
+                    or not isinstance(raw_ent_itm, int)
+                    or raw_ent_itm < 0
+                    or raw_ent_itm > ALL_TAINT_BITS
+                ):
+                    raise ES.EntryValidationError(f"invalid entry.intrinsic_taint_mask: {raw_ent_itm!r}")
+                if (raw_ent_itm & base_ent_tm) != base_ent_tm:
+                    raise ES.EntryValidationError(
+                        f"entry.intrinsic_taint_mask ({raw_ent_itm}) downgrades origin {origin!r} taint ({base_ent_tm})"
+                    )
+                ent_itm = raw_ent_itm
+                ent_itm_explicit = True
+
             parsed["entry"].append(
                 {
                     "id": eid,
@@ -4081,6 +4779,8 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "failed_count": counters["failed_count"],
                     "last_used_at": last_used_at,
                     "active_grounding_rev": raw_active_rev,
+                    "intrinsic_taint_mask": ent_itm,
+                    "_intrinsic_taint_explicit": ent_itm_explicit,
                 }
             )
         elif rtype == "entry_source":
@@ -4113,6 +4813,23 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
             )
             if len(excerpt_val) > ES.MAX_EXCERPT_LEN:
                 raise ES.EntryValidationError(f"entry_source.excerpt exceeds {ES.MAX_EXCERPT_LEN} characters")
+            base_src_tm = taint_for_origin(origin)
+            raw_src_tm = rec.get("taint_mask")
+            if raw_src_tm is None:
+                src_tm = base_src_tm
+            else:
+                if (
+                    isinstance(raw_src_tm, bool)
+                    or not isinstance(raw_src_tm, int)
+                    or raw_src_tm < 0
+                    or raw_src_tm > ALL_TAINT_BITS
+                ):
+                    raise ES.EntryValidationError(f"invalid entry_source.taint_mask: {raw_src_tm!r}")
+                if (raw_src_tm & base_src_tm) != base_src_tm:
+                    raise ES.EntryValidationError(
+                        f"entry_source.taint_mask ({raw_src_tm}) downgrades origin {origin!r} taint ({base_src_tm})"
+                    )
+                src_tm = raw_src_tm
             parsed["entry_source"].append(
                 {
                     "entry_id": eid,
@@ -4123,6 +4840,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "proposed_at": ES.normalize_utc(rec.get("proposed_at", "")),
                     "content_sha256": sha,
                     "excerpt": excerpt_val,
+                    "taint_mask": src_tm,
                 }
             )
         elif rtype == "entry_link":
@@ -4240,6 +4958,15 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
             )
             if len(evidence_ref) > 200:
                 raise ES.EntryValidationError("entry_anchor.evidence_ref exceeds 200 characters")
+            raw_anc_tm = rec.get("taint_mask")
+            if raw_anc_tm is not None:
+                if (
+                    isinstance(raw_anc_tm, bool)
+                    or not isinstance(raw_anc_tm, int)
+                    or raw_anc_tm < 0
+                    or raw_anc_tm > ALL_TAINT_BITS
+                ):
+                    raise ES.EntryValidationError(f"invalid entry_anchor.taint_mask: {raw_anc_tm!r}")
             if kind == "path_exists":
                 if anchor_hash != "" or file_sha256 != "" or sig_hash != "" or body_hash != "":
                     raise ES.EntryValidationError("path_exists anchor hashes must be empty")
@@ -4283,6 +5010,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "body_hash": body_hash,
                     "signature_json": signature_json,
                     "evidence_ref": evidence_ref,
+                    "taint_mask": raw_anc_tm,
                 }
             )
         elif rtype == "outcome_event":
@@ -4348,6 +5076,23 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 raise ES.EntryValidationError(f"duplicate fold_episode record: {validated_ep['episode_id']!r}")
             seen_episodes.add(validated_ep["episode_id"])
             parsed["fold_episode"].append(validated_ep)
+        elif rtype == "skill_receipt":
+            from lydite import compilation as COMP
+
+            validated_rcpt = COMP.validate_imported_skill_receipt(rec)
+            if validated_rcpt["receipt_id"] in seen_receipts:
+                raise ES.EntryValidationError(f"duplicate skill_receipt record: {validated_rcpt['receipt_id']!r}")
+            rslot = (
+                validated_rcpt["entry_id"],
+                validated_rcpt["candidate_sha256"],
+                validated_rcpt["task_id"],
+                validated_rcpt["episode_root"],
+            )
+            if rslot in seen_receipt_slots:
+                raise ES.EntryValidationError(f"duplicate skill_receipt slot: {rslot!r}")
+            seen_receipts.add(validated_rcpt["receipt_id"])
+            seen_receipt_slots.add(rslot)
+            parsed["skill_receipt"].append(validated_rcpt)
 
     if not saw_meta:
         raise ES.EntryValidationError("empty export file missing meta header")
@@ -4397,8 +5142,13 @@ def _plan_and_validate_import(
     live_folds: dict[str, dict] | None = None,
     live_dead_ends: dict[str, dict] | None = None,
     live_closed_tasks: set[tuple[str, str]] | None = None,
+    live_links: list[tuple[str, str, str]] | None = None,
+    live_receipts: dict[str, dict] | None = None,
+    data_root: Path | None = None,
+    trusted_runner_key: bytes | None = None,
 ) -> dict:
-    incoming_entry_ids = {e["id"] for e in parsed["entry"]}
+    incoming_entry_by_id = {e["id"]: e for e in parsed["entry"]}
+    incoming_entry_ids = set(incoming_entry_by_id.keys())
     incoming_tombstone_ids = {t["id"] for t in parsed["tombstone"]}
     if incoming_entry_ids & incoming_tombstone_ids:
         raise ES.EntryValidationError("export cannot contain both entry and tombstone for the same id")
@@ -4419,6 +5169,9 @@ def _plan_and_validate_import(
     for tg in parsed["entry_tag"]:
         if tg["entry_id"] not in incoming_entry_ids:
             raise ES.EntryValidationError(f"orphan entry_tag for unknown entry {tg['entry_id']}")
+    for rcpt in parsed.get("skill_receipt", ()):
+        if rcpt["entry_id"] not in incoming_entry_ids:
+            raise ES.EntryValidationError(f"orphan skill_receipt for unknown entry {rcpt['entry_id']}")
 
     insert_projects = [p for p in parsed["project"] if p["project_id"] not in live_projects]
     insert_tombstones = [
@@ -4468,7 +5221,7 @@ def _plan_and_validate_import(
     inserted_ids = {e["id"] for e in insert_entries}
     insert_sources = [s for s in parsed["entry_source"] if s["entry_id"] in inserted_ids]
     insert_links = [lk for lk in parsed["entry_link"] if lk["from_id"] in inserted_ids]
-    insert_anchors = [a for a in parsed["entry_anchor"] if a["entry_id"] in inserted_ids]
+    raw_insert_anchors = [a for a in parsed["entry_anchor"] if a["entry_id"] in inserted_ids]
     insert_outcomes = [o for o in parsed["outcome_event"] if o["entry_id"] in inserted_ids]
     insert_tags = [tg for tg in parsed["entry_tag"] if tg["entry_id"] in inserted_ids]
 
@@ -4479,7 +5232,7 @@ def _plan_and_validate_import(
         effective_project_roots[p["project_id"]] = list(json.loads(p["repo_roots_json"]))
 
     imported_entry_by_id = {e["id"]: e for e in insert_entries}
-    for anc in insert_anchors:
+    for anc in raw_insert_anchors:
         ent = imported_entry_by_id[anc["entry_id"]]
         proj = ent["project"]
         if not proj:
@@ -4588,9 +5341,6 @@ def _plan_and_validate_import(
             raise ES.EntryValidationError(
                 f"import blocked: cannot attach active dead_end {de['dead_end_id']!r} to closed task {tkey!r}"
             )
-        if de["episode_id"] and incoming_episodes_by_id and de["episode_id"] not in incoming_episodes_by_id:
-            # Allow partial exports without fold_episode lines, but when fold_episodes are present, check consistency if matched
-            pass
         ep_de = incoming_episodes_by_id.get(de["episode_id"]) if de["episode_id"] else None
         if ep_de is not None and (ep_de["project"] != proj or ep_de["task_id"] != de["task_id"]):
             raise ES.EntryValidationError(
@@ -4622,16 +5372,39 @@ def _plan_and_validate_import(
             raise ES.EntryValidationError(f"unknown project {ep['project']!r} for fold_episode {ep['episode_id']!r}")
         insert_episodes.append(ep)
 
-    # Enforce derived_from origin monotonicity strictly from authoritative post-import state.
+    # Enforce derived_from origin monotonicity & full IFC lineage taint strictly from authoritative post-import state.
     effective_origins: dict[str, str] = {}
+    intrinsic_taints: dict[str, int] = {}
     for eid, row in live_tombstones.items():
         effective_origins[eid] = row["origin"]
+        intrinsic_taints[eid] = taint_for_origin(row["origin"]) | int(row.get("taint_mask") or 0)
     for eid, row in live_entries.items():
         effective_origins[eid] = row["origin"]
+        intrinsic_taints[eid] = int(row.get("ifc_taint_mask") if row.get("ifc_taint_mask") is not None else taint_for_origin(row["origin"]))
     for t in insert_tombstones:
         effective_origins[t["id"]] = t["origin"]
+        intrinsic_taints[t["id"]] = taint_for_origin(t["origin"]) | int(t.get("taint_mask") or 0)
+    sources_by_inserted: dict[str, list[int]] = {}
+    for s in insert_sources:
+        sources_by_inserted.setdefault(s["entry_id"], []).append(int(s["taint_mask"]))
     for e in insert_entries:
         effective_origins[e["id"]] = e["origin"]
+        base_orig_tm = taint_for_origin(e["origin"])
+        ent_itm = int(e.get("intrinsic_taint_mask") or 0) | base_orig_tm
+        st_list = sources_by_inserted.get(e["id"], [])
+        if not st_list or any(tm == TAINT_CLEAN for tm in st_list):
+            w_tm = TAINT_CLEAN
+        elif any((tm & (TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)) == 0 for tm in st_list):
+            w_tm = TAINT_UNVERIFIED_INFERRED
+        else:
+            w_tm = TAINT_EXTERNAL_UNTRUSTED
+        min_intrinsic_req = base_orig_tm | w_tm
+        if e.get("_intrinsic_taint_explicit") and (ent_itm & min_intrinsic_req) != min_intrinsic_req:
+            raise ES.EntryValidationError(
+                f"import blocked: entry.intrinsic_taint_mask ({ent_itm}) on {e['id']} "
+                f"downgrades provenance source witness taint ({min_intrinsic_req})"
+            )
+        intrinsic_taints[e["id"]] = ent_itm | w_tm
 
     for lk in insert_links:
         if lk["rel_type"] != "derived_from":
@@ -4647,6 +5420,179 @@ def _plan_and_validate_import(
                 f"exceeds parent {pid!r} rank ({parent_origin or 'missing_parent'!r})"
             )
 
+    ifc_adj: dict[str, list[str]] = {}
+    for from_id, to_id, rel_type in (live_links or ()):
+        if rel_type in ("derived_from", "depends_on"):
+            ifc_adj.setdefault(from_id, []).append(to_id)
+    for lk in insert_links:
+        if lk["rel_type"] in ("derived_from", "depends_on"):
+            ifc_adj.setdefault(lk["from_id"], []).append(lk["to_id"])
+
+    def _post_import_lineage_only_taint(start_id: str) -> int:
+        mask = TAINT_CLEAN
+        q: deque[str] = deque(ifc_adj.get(start_id, ()))
+        vis: set[str] = {start_id}
+        while q:
+            cur = q.popleft()
+            if cur in vis:
+                continue
+            vis.add(cur)
+            mask |= intrinsic_taints.get(cur, TAINT_EXTERNAL_UNTRUSTED | TAINT_LEGACY_UNATTESTED)
+            for nxt in ifc_adj.get(cur, ()):
+                if nxt not in vis:
+                    q.append(nxt)
+        return mask
+
+    lineage_only_by_id = {eid: _post_import_lineage_only_taint(eid) for eid in inserted_ids}
+    post_import_taint_by_id = {
+        eid: (intrinsic_taints[eid] | lineage_only_by_id[eid])
+        for eid in inserted_ids
+    }
+
+    # Bidirectional cross-table taint check: detect downgraded entry_source.taint_mask when entry carries non-origin taint.
+    for e in insert_entries:
+        eid = e["id"]
+        st_list = sources_by_inserted.get(eid, [])
+        if st_list and e.get("_intrinsic_taint_explicit"):
+            max_src_tm = 0
+            for tm in st_list:
+                max_src_tm |= tm
+            explained = taint_for_origin(e["origin"]) | max_src_tm | lineage_only_by_id[eid]
+            ent_itm = int(e.get("intrinsic_taint_mask") or 0)
+            if (ent_itm & ~explained) != 0:
+                raise ES.EntryValidationError(
+                    f"import blocked: entry_source.taint_mask on {eid} is inconsistent with entry.intrinsic_taint_mask ({ent_itm})"
+                )
+
+    insert_anchors: list[dict] = []
+    for anc in raw_insert_anchors:
+        ent = imported_entry_by_id[anc["entry_id"]]
+        eid = ent["id"]
+        req_tm = post_import_taint_by_id[eid]
+        raw_tm = anc.get("taint_mask")
+        if raw_tm is None:
+            resolved_tm = req_tm
+        else:
+            if anc["grounding_rev"] == int(ent["active_grounding_rev"] or 0):
+                if (raw_tm & req_tm) != req_tm:
+                    raise ES.EntryValidationError(
+                        f"import blocked: active entry_anchor taint_mask ({raw_tm}) on {eid} "
+                        f"downgrades required IFC taint ({req_tm})"
+                    )
+                st_list = sources_by_inserted.get(eid, [])
+                max_src_tm = 0
+                for tm in st_list:
+                    max_src_tm |= tm
+                explained_anc = (
+                    (int(ent.get("intrinsic_taint_mask") or 0) if ent.get("_intrinsic_taint_explicit") else req_tm)
+                    | max_src_tm
+                    | lineage_only_by_id[eid]
+                )
+                if st_list and (int(raw_tm) & ~explained_anc) != 0:
+                    raise ES.EntryValidationError(
+                        f"import blocked: entry/source taint downgraded below active entry_anchor taint_mask ({raw_tm}) on {eid}"
+                    )
+            resolved_tm = int(raw_tm)
+        anc_copy = dict(anc)
+        anc_copy["taint_mask"] = resolved_tm
+        insert_anchors.append(anc_copy)
+
+    from lydite import compilation as COMP
+
+    eff_key = trusted_runner_key
+    if eff_key is None and data_root is not None:
+        eff_key = COMP.load_runner_key_ro(data_root)
+
+    live_rcpt_map = live_receipts or {}
+    live_rcpt_by_slot = {
+        (v["entry_id"], v["candidate_sha256"], v["task_id"], v["episode_root"]): v
+        for v in live_rcpt_map.values()
+    }
+    insert_receipts: list[dict] = []
+    skipped_existing_receipts = 0
+    skipped_unattested_receipts = 0
+    unattested_receipts_imported = 0
+    for rcpt in parsed.get("skill_receipt", ()):
+        eid = rcpt["entry_id"]
+        inc_ent = incoming_entry_by_id[eid]
+        if inc_ent["kind"] != "procedure":
+            raise ES.EntryValidationError(
+                f"skill_receipt {rcpt['receipt_id']!r} targets non-procedure entry {eid} ({inc_ent['kind']!r})"
+            )
+        if rcpt["project"] != inc_ent["project"] or not rcpt["project"] or rcpt["project"] not in effective_project_roots:
+            raise ES.EntryValidationError(
+                f"skill_receipt {rcpt['receipt_id']!r} project {rcpt['project']!r} disagrees with entry {eid}"
+            )
+        expected_cand_sha = COMP.compute_procedure_artifact_sha256(inc_ent)
+        if rcpt["candidate_sha256"] != expected_cand_sha:
+            raise ES.EntryValidationError(
+                f"skill_receipt {rcpt['receipt_id']!r} candidate_sha256 does not match procedure {eid} artifact digest"
+            )
+        max_rev = int(inc_ent.get("active_grounding_rev") or 0)
+        if max_rev < 1 or rcpt["grounding_rev"] > max_rev:
+            raise ES.EntryValidationError(
+                f"skill_receipt {rcpt['receipt_id']!r} grounding_rev {rcpt['grounding_rev']} exceeds entry active_grounding_rev ({max_rev})"
+            )
+        rslot = (eid, rcpt["candidate_sha256"], rcpt["task_id"], rcpt["episode_root"])
+        existing_rcpt = live_rcpt_map.get(rcpt["receipt_id"]) or live_rcpt_by_slot.get(rslot)
+        if existing_rcpt is not None:
+            for fname in (
+                "receipt_id",
+                "entry_id",
+                "project",
+                "candidate_sha256",
+                "task_id",
+                "episode_root",
+                "grounding_rev",
+                "workspace_tree_hash",
+                "verify_cmd_json",
+                "exit_code",
+                "taint_mask",
+                "verifier_kind",
+                "attestation_mac",
+            ):
+                if existing_rcpt.get(fname, "") != rcpt.get(fname, ""):
+                    raise ES.EntryValidationError(
+                        f"skill_receipt conflict on {rcpt['receipt_id']!r}: field {fname!r} differs from live store"
+                    )
+            skipped_existing_receipts += 1
+            continue
+
+        is_mac_valid = COMP.verify_receipt_mac_with_key(eff_key, rcpt)
+        if eid not in inserted_ids:
+            # Merge import onto existing live entry (M-04): accept iff live entry matches & HMAC attestation verifies!
+            live_ent = live_entries.get(eid)
+            if (
+                live_ent is None
+                or eid in live_tombstones
+                or live_ent["state"] == "rejected"
+                or live_ent["kind"] != "procedure"
+                or live_ent["project"] != rcpt["project"]
+                or live_ent.get("proc_artifact_sha256") != rcpt["candidate_sha256"]
+                or rcpt["grounding_rev"] > int(live_ent.get("active_grounding_rev") or 0)
+                or int(live_ent.get("effective_taint_mask") or 0) != TAINT_CLEAN
+                or not bool(live_ent.get("has_clean_witness"))
+                or rcpt["taint_mask"] != TAINT_CLEAN
+                or not is_mac_valid
+            ):
+                skipped_unattested_receipts += 1
+                continue
+            insert_receipts.append(rcpt)
+            continue
+
+        req_tm = post_import_taint_by_id[eid]
+        if req_tm != TAINT_CLEAN or rcpt["taint_mask"] != TAINT_CLEAN:
+            raise ES.EntryValidationError(
+                f"import blocked: skill_receipt {rcpt['receipt_id']!r} cannot carry or attach to tainted entry {eid} (req={req_tm}, got={rcpt['taint_mask']})"
+            )
+        if not any(s["taint_mask"] == TAINT_CLEAN for s in sources_by_inserted_dicts(insert_sources, eid)):
+            raise ES.EntryValidationError(
+                f"import blocked: skill_receipt {rcpt['receipt_id']!r} requires a clean provenance source on {eid}"
+            )
+        if not is_mac_valid:
+            unattested_receipts_imported += 1
+        insert_receipts.append(rcpt)
+
     return {
         "insert_projects": insert_projects,
         "insert_tombstones": insert_tombstones,
@@ -4659,9 +5605,17 @@ def _plan_and_validate_import(
         "insert_folds": insert_folds,
         "insert_dead_ends": insert_dead_ends,
         "insert_episodes": insert_episodes,
+        "insert_receipts": insert_receipts,
         "skipped_rejected": skipped_rejected,
         "skipped_existing": skipped_existing,
+        "skipped_existing_receipts": skipped_existing_receipts,
+        "skipped_unattested_receipts": skipped_unattested_receipts,
+        "unattested_receipts_imported": unattested_receipts_imported,
     }
+
+
+def sources_by_inserted_dicts(insert_sources: list[dict], entry_id: str) -> list[dict]:
+    return [s for s in insert_sources if s["entry_id"] == entry_id]
 
 
 def _collect_live_import_state(
@@ -4673,25 +5627,55 @@ def _collect_live_import_state(
     dict[str, dict],
     dict[str, dict],
     set[tuple[str, str]],
+    list[tuple[str, str, str]],
+    dict[str, dict],
 ]:
+    from lydite import compilation as COMP
+
     live_projects = {
         r["project_id"]: list(json.loads(r["repo_roots_json"]))
         for r in con.execute("SELECT project_id, repo_roots_json FROM projects").fetchall()
     }
-    live_entries = {
-        r["id"]: {
+    has_arev = _has_column_ro(con, "entries", "active_grounding_rev")
+    arev_sel = ", active_grounding_rev" if has_arev else ", 0 AS active_grounding_rev"
+    raw_entries = con.execute(
+        f"SELECT id, state, origin, kind, project, name, text, why, payload_json{arev_sel} FROM entries"
+    ).fetchall()
+    live_entries: dict[str, dict] = {}
+    for r in raw_entries:
+        ifc_info = evaluate_entry_ifc_ro(con, r["id"])
+        live_entries[r["id"]] = {
             "state": r["state"],
             "origin": r["origin"],
             "kind": r["kind"],
             "project": r["project"],
             "name": r["name"],
+            "active_grounding_rev": int(r["active_grounding_rev"] or 0),
+            "ifc_taint_mask": int(ifc_info["intrinsic_taint_mask"]),
+            "effective_taint_mask": int(ifc_info["effective_taint_mask"]),
+            "has_clean_witness": bool(ifc_info["has_clean_witness"]),
+            "proc_artifact_sha256": (
+                COMP.compute_procedure_artifact_sha256(dict(r))
+                if r["kind"] == "procedure"
+                else ""
+            ),
         }
-        for r in con.execute("SELECT id, state, origin, kind, project, name FROM entries").fetchall()
-    }
+    has_tomb_tm = _has_column_ro(con, "tombstones", "taint_mask")
+    tomb_tm_sel = ", taint_mask" if has_tomb_tm else ", 0 AS taint_mask"
     live_tombstones = {
-        r["id"]: {"final_state": r["final_state"], "origin": r["origin"]}
-        for r in con.execute("SELECT id, final_state, origin FROM tombstones").fetchall()
+        r["id"]: {
+            "final_state": r["final_state"],
+            "origin": r["origin"],
+            "taint_mask": int(r["taint_mask"] or 0) | taint_for_origin(r["origin"]),
+        }
+        for r in con.execute(f"SELECT id, final_state, origin{tomb_tm_sel} FROM tombstones").fetchall()
     }
+    live_links = [
+        (r["from_id"], r["to_id"], r["rel_type"])
+        for r in con.execute(
+            "SELECT from_id, to_id, rel_type FROM entry_links WHERE rel_type IN ('derived_from', 'depends_on')"
+        ).fetchall()
+    ]
     live_folds: dict[str, dict] = {}
     closed_tasks: set[tuple[str, str]] = set()
     if _has_table_ro(con, "fold_checkpoints"):
@@ -4714,7 +5698,27 @@ def _collect_live_import_state(
             live_dead_ends[d["dead_end_id"]] = d
             if d["status"] in ("RESOLVED", "ARCHIVED"):
                 closed_tasks.add((d["project"], d["task_id"]))
-    return live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, closed_tasks
+    live_receipts: dict[str, dict] = {}
+    if _has_table_ro(con, "skill_receipts"):
+        has_mac = _has_column_ro(con, "skill_receipts", "attestation_mac")
+        mac_sel = ", attestation_mac" if has_mac else ", '' AS attestation_mac"
+        for r in con.execute(
+            "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
+            "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
+            f"verifier_kind, recorded_at{mac_sel} FROM skill_receipts"
+        ).fetchall():
+            d = dict(r)
+            live_receipts[d["receipt_id"]] = d
+    return (
+        live_projects,
+        live_entries,
+        live_tombstones,
+        live_folds,
+        live_dead_ends,
+        closed_tasks,
+        live_links,
+        live_receipts,
+    )
 
 
 def _read_live_import_state(
@@ -4726,9 +5730,11 @@ def _read_live_import_state(
     dict[str, dict],
     dict[str, dict],
     set[tuple[str, str]],
+    list[tuple[str, str, str]],
+    dict[str, dict],
 ]:
     if not db.is_file():
-        return {}, {}, {}, {}, {}, set()
+        return {}, {}, {}, {}, {}, set(), [], {}
     con = _connect_ro(db)
     try:
         with _ro_snapshot(con):
@@ -4737,7 +5743,13 @@ def _read_live_import_state(
         con.close()
 
 
-def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) -> dict:
+def import_store(
+    root: Path | str,
+    in_path: Path | str,
+    *,
+    run: bool = False,
+    trusted_runner_key: bytes | None = None,
+) -> dict:
     """Validate and idempotently import a canonical JSONL export (`--run` to write)."""
     src = Path(in_path)
     if not src.is_file():
@@ -4747,7 +5759,16 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
     data_root = Path(root or default_data_root())
     db = db_path(data_root)
 
-    live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, live_closed = _read_live_import_state(db)
+    (
+        live_projects,
+        live_entries,
+        live_tombstones,
+        live_folds,
+        live_dead_ends,
+        live_closed,
+        live_links,
+        live_receipts,
+    ) = _read_live_import_state(db)
     pre_plan = _plan_and_validate_import(
         parsed,
         live_projects,
@@ -4756,6 +5777,10 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
         live_folds,
         live_dead_ends,
         live_closed,
+        live_links,
+        live_receipts,
+        data_root=data_root,
+        trusted_runner_key=trusted_runner_key,
     )
 
     if not run:
@@ -4768,17 +5793,34 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
             "folds_to_insert": len(pre_plan["insert_folds"]),
             "dead_ends_to_insert": len(pre_plan["insert_dead_ends"]),
             "episodes_to_insert": len(pre_plan["insert_episodes"]),
+            "receipts_to_insert": len(pre_plan["insert_receipts"]),
+            "unattested_receipts_imported": pre_plan["unattested_receipts_imported"],
+            "skipped_existing_receipts": pre_plan["skipped_existing_receipts"],
+            "skipped_unattested_receipts": pre_plan["skipped_unattested_receipts"],
             "skipped_rejected": pre_plan["skipped_rejected"],
             "skipped_existing": pre_plan["skipped_existing"],
         }
 
     data_root.mkdir(parents=True, exist_ok=True)
+    if trusted_runner_key is not None:
+        from lydite import compilation as COMP
+
+        COMP.install_trusted_runner_key(data_root, trusted_runner_key)
     with write_lock(data_root):
         con = _connect_rw(db)
         try:
             _ensure_schema(con)
             con.execute("BEGIN IMMEDIATE")
-            live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, live_closed = _collect_live_import_state(con)
+            (
+                live_projects,
+                live_entries,
+                live_tombstones,
+                live_folds,
+                live_dead_ends,
+                live_closed,
+                live_links,
+                live_receipts,
+            ) = _collect_live_import_state(con)
             plan = _plan_and_validate_import(
                 parsed,
                 live_projects,
@@ -4787,6 +5829,10 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                 live_folds,
                 live_dead_ends,
                 live_closed,
+                live_links,
+                live_receipts,
+                data_root=data_root,
+                trusted_runner_key=trusted_runner_key,
             )
 
             if plan["insert_episodes"]:
@@ -4817,17 +5863,24 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                 )
             for t in plan["insert_tombstones"]:
                 con.execute(
-                    "INSERT INTO tombstones(id, kind, origin, final_state, archived_at) "
-                    "VALUES (?, ?, ?, ?, ?)",
-                    (t["id"], t["kind"], t["origin"], t["final_state"], t["archived_at"]),
+                    "INSERT INTO tombstones(id, kind, origin, final_state, archived_at, taint_mask) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (
+                        t["id"],
+                        t["kind"],
+                        t["origin"],
+                        t["final_state"],
+                        t["archived_at"],
+                        int(t.get("taint_mask") or 0) | taint_for_origin(t["origin"]),
+                    ),
                 )
             for e in plan["insert_entries"]:
                 con.execute(
                     "INSERT INTO entries("
                     "id, kind, name, text, why, project, state, origin, valid_from, valid_until, "
                     "recorded_at, event_time, superseded_at, reviewed_at, reviewed_by, stale_reason, payload_json, "
-                    "used_count, helped_count, failed_count, last_used_at, active_grounding_rev"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "used_count, helped_count, failed_count, last_used_at, active_grounding_rev, intrinsic_taint_mask"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         e["id"],
                         e["kind"],
@@ -4851,13 +5904,16 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                         e["failed_count"],
                         e["last_used_at"],
                         int(e.get("active_grounding_rev") or 0),
+                        int(e.get("intrinsic_taint_mask") or 0) | taint_for_origin(e["origin"]),
                     ),
                 )
             for s in plan["insert_sources"]:
                 con.execute(
-                    "INSERT OR IGNORE INTO entry_sources("
-                    "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO entry_sources("
+                    "entry_id, agent, session, ref, origin, proposed_at, content_sha256, excerpt, taint_mask"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(entry_id, agent, session, ref, origin, content_sha256) DO UPDATE SET "
+                    "taint_mask = (entry_sources.taint_mask | excluded.taint_mask)",
                     (
                         s["entry_id"],
                         s["agent"],
@@ -4867,6 +5923,7 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                         s["proposed_at"],
                         s["content_sha256"],
                         s["excerpt"],
+                        int(s.get("taint_mask") or 0) | taint_for_origin(s["origin"]),
                     ),
                 )
             for lk in plan["insert_links"]:
@@ -4880,8 +5937,8 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                     "INSERT INTO entry_anchors("
                     "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
                     "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
-                    "file_sha256, sig_hash, body_hash, signature_json, evidence_ref"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "file_sha256, sig_hash, body_hash, signature_json, evidence_ref, taint_mask"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a["entry_id"],
                         a["grounding_rev"],
@@ -4899,6 +5956,7 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                         a["body_hash"],
                         a["signature_json"],
                         a["evidence_ref"],
+                        int(a.get("taint_mask") or 0),
                     ),
                 )
             for ev in plan["insert_outcomes"]:
@@ -4960,6 +6018,30 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                         de["updated_at"],
                     ),
                 )
+            for rcpt in plan["insert_receipts"]:
+                con.execute(
+                    "INSERT INTO skill_receipts("
+                    "receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
+                    "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
+                    "verifier_kind, recorded_at, attestation_mac"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        rcpt["receipt_id"],
+                        rcpt["entry_id"],
+                        rcpt["project"],
+                        rcpt["candidate_sha256"],
+                        rcpt["task_id"],
+                        rcpt["episode_root"],
+                        int(rcpt["grounding_rev"]),
+                        rcpt["workspace_tree_hash"],
+                        rcpt["verify_cmd_json"],
+                        int(rcpt["exit_code"]),
+                        int(rcpt["taint_mask"]),
+                        rcpt["verifier_kind"],
+                        rcpt["recorded_at"],
+                        rcpt.get("attestation_mac") or "",
+                    ),
+                )
             con.execute("COMMIT")
             return {
                 "dry_run": False,
@@ -4969,6 +6051,10 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                 "inserted": len(plan["insert_entries"]),
                 "folds_inserted": len(plan["insert_folds"]),
                 "dead_ends_inserted": len(plan["insert_dead_ends"]),
+                "receipts_inserted": len(plan["insert_receipts"]),
+                "unattested_receipts_imported": plan["unattested_receipts_imported"],
+                "skipped_existing_receipts": plan["skipped_existing_receipts"],
+                "skipped_unattested_receipts": plan["skipped_unattested_receipts"],
                 "skipped_rejected": plan["skipped_rejected"],
                 "skipped_existing": plan["skipped_existing"],
             }

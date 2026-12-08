@@ -16,6 +16,7 @@ from pathlib import Path
 from lydite import entry_schema as ES
 from lydite import (
     briefing,
+    compilation,
     folding,
     gc,
     hooks,
@@ -597,6 +598,58 @@ def _cmd_export_skill(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _cmd_verify_skill(args: argparse.Namespace, root: Path) -> int:
+    res = compilation.verify_procedure_execution(
+        root,
+        args.id,
+        task_id=args.task_id,
+        episode_root=args.episode_root,
+        check_cmd=args.check_cmd,
+        timeout_sec=args.timeout,
+    )
+    if args.json:
+        _print_json(res)
+    else:
+        verdict = "PASS" if res["passed"] else f"FAIL(exit={res['exit_code']})"
+        sys.stdout.write(
+            f"Skill receipt {res['receipt_id']} [{verdict}] for {res['entry_id']} "
+            f"(corroborated_episodes={res['corroborated_episodes']})\n"
+        )
+    return 0 if res["passed"] else 1
+
+
+def _cmd_compile_skill(args: argparse.Namespace, root: Path) -> int:
+    slot_map: dict[str, str] = {}
+    for raw_pair in args.slot or ():
+        if "=" not in raw_pair:
+            raise compilation.SkillCompilationError(
+                f"invalid --slot specification {raw_pair!r} (expected NAME=LITERAL)"
+            )
+        k, v = raw_pair.split("=", 1)
+        key = k.strip()
+        if key in slot_map:
+            raise compilation.SkillCompilationError(f"duplicate --slot name {key!r}")
+        slot_map[key] = v
+    res = compilation.compile_verified_skill(
+        root,
+        args.id,
+        args.out,
+        min_episodes=args.min_episodes,
+        slots=slot_map or None,
+        name=args.name,
+        force=args.force,
+    )
+    if args.json:
+        _print_json(res)
+    else:
+        env = res["capability_envelope"]
+        sys.stdout.write(
+            f"Compiled corroborated skill {res['skill_name']!r} -> {res['out_file']} "
+            f"(episodes={env['corroborated_episodes']}, ifc={env['ifc_taint']})\n"
+        )
+    return 0
+
+
 def _cmd_maintain(args: argparse.Namespace, root: Path) -> int:
     if args.no_embed:
         embed_opt: bool | None = False
@@ -781,6 +834,8 @@ _HELP_EPILOG = """Command groups:
     sessions        List captured fallback sessions with zero proposed entries
 
   Skills, views & archival:
+    verify-skill    Run shell=False repo check and record an IFC-clean runner receipt
+    compile-skill   Compile a multi-episode corroborated IFC-clean procedure as SKILL.md
     export-skill    Export a confirmed verified procedure as validated SKILL.md
     render-note     Render confirmed-only Markdown progress view for one project
     gc              Cold-archive aged non-active entries + guarded transcript pruning
@@ -978,6 +1033,45 @@ def build_parser() -> argparse.ArgumentParser:
     p_exp_skill.add_argument("--force", action="store_true", help="Overwrite existing SKILL.md")
     p_exp_skill.add_argument("--json", action="store_true", help="Emit JSON output")
 
+    p_ver_skill = sub.add_parser(
+        "verify-skill",
+        parents=[root_parent],
+        help="Run a shell=False verification command in the project repo and record an attested skill_receipt",
+    )
+    p_ver_skill.add_argument("id", help="Confirmed procedure entry ID (e.g. e_0123456789ab)")
+    p_ver_skill.add_argument("--task-id", required=True, help="Independent task identifier")
+    p_ver_skill.add_argument("--episode-root", required=True, help="Independent episode/run root identifier")
+    p_ver_skill.add_argument(
+        "--check-cmd",
+        default=None,
+        help="Verification command executed with shell=False (defaults to procedure payload.verification)",
+    )
+    p_ver_skill.add_argument("--timeout", type=int, default=60, help="Command timeout in seconds (1..600, default 60)")
+    p_ver_skill.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_cmp_skill = sub.add_parser(
+        "compile-skill",
+        parents=[root_parent],
+        help="Compile a multi-episode corroborated IFC-clean procedure into a capability-enveloped SKILL.md",
+    )
+    p_cmp_skill.add_argument("id", help="Confirmed procedure entry ID (e.g. e_0123456789ab)")
+    p_cmp_skill.add_argument("--out", required=True, help="Destination skill directory")
+    p_cmp_skill.add_argument(
+        "--min-episodes",
+        type=int,
+        default=compilation.DEFAULT_MIN_CORROBORATED_EPISODES,
+        help="Minimum disjoint (task_id, episode_root) corroborated receipts required (default 2)",
+    )
+    p_cmp_skill.add_argument(
+        "--slot",
+        action="append",
+        default=None,
+        help="Optional template slot parameterization NAME=LITERAL (repeatable)",
+    )
+    p_cmp_skill.add_argument("--name", default=None, help="Override lowercase skill slug name")
+    p_cmp_skill.add_argument("--force", action="store_true", help="Overwrite existing SKILL.md")
+    p_cmp_skill.add_argument("--json", action="store_true", help="Emit JSON output")
+
     p_maint = sub.add_parser(
         "maintain",
         parents=[root_parent],
@@ -1157,6 +1251,10 @@ def main(argv: list[str] | None = None) -> int:
             return mcp_server.serve(root=root, default_agent=args.agent)
         if args.command == "export-skill":
             return _cmd_export_skill(args, root)
+        if args.command == "verify-skill":
+            return _cmd_verify_skill(args, root)
+        if args.command == "compile-skill":
+            return _cmd_compile_skill(args, root)
         if args.command == "maintain":
             return _cmd_maintain(args, root)
         if args.command == "gc":

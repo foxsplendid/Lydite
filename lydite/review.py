@@ -399,6 +399,7 @@ def _revalidate_entry_tx(
 
     latest_anchors, _, cur_rev = store._fetch_entry_anchors_ro(con, eid)
     if latest_anchors:
+        cur_ifc_taint = store.evaluate_entry_ifc_ro(con, eid)["effective_taint_mask"]
         resolved_rev: list[dict] = []
         for arow in latest_anchors:
             resolved = store._resolve_and_hash_anchor(
@@ -420,6 +421,7 @@ def _revalidate_entry_tx(
             grounding_rev=cur_rev + 1,
             verified_at=ts,
             evidence_ref=f"revalidated_by:{reviewer}",
+            taint_mask=cur_ifc_taint,
         )
 
     superseded_ids: list[str] = []
@@ -728,6 +730,8 @@ def edit_entry_interactive(
                 if lk["to_id"] != new_id
             ]
             clamped_origin, _ = store._clamp_derived_origin(con, eid, validated["origin"], existing_derived)
+            prior_ifc_taint = store.evaluate_entry_ifc_ro(con, eid)["effective_taint_mask"]
+            eff_edit_taint = int(prior_ifc_taint) | store.taint_for_origin(clamped_origin)
             resolved_anchors = store._dedup_resolved_anchors(
                 [
                     store._resolve_and_hash_anchor(con, validated["project"], a)
@@ -771,7 +775,7 @@ def edit_entry_interactive(
                 con.execute(
                     "UPDATE entries SET text = ?, why = ?, payload_json = ?, origin = ?, valid_until = ?, "
                     "state = 'confirmed', stale_reason = '', reviewed_at = ?, reviewed_by = ?, "
-                    "superseded_at = NULL WHERE id = ?",
+                    "superseded_at = NULL, intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
                     (
                         validated["text"],
                         validated["why"],
@@ -780,6 +784,7 @@ def edit_entry_interactive(
                         validated["valid_until"],
                         ts,
                         reviewer,
+                        eff_edit_taint,
                         eid,
                     ),
                 )
@@ -792,6 +797,7 @@ def edit_entry_interactive(
                         grounding_rev=prev_max + 1,
                         verified_at=ts,
                         evidence_ref=f"edited_by:{reviewer}",
+                        taint_mask=eff_edit_taint,
                     )
                 elif prev_max > 0:
                     con.execute("UPDATE entries SET active_grounding_rev = ? WHERE id = ?", (prev_max + 1, eid))
@@ -805,6 +811,7 @@ def edit_entry_interactive(
                     proposed_at=ts,
                     content_hash=store._content_sha(validated["text"], validated["payload_json"]),
                     excerpt="",
+                    taint_mask=eff_edit_taint,
                 )
                 cascaded = invalidation.cascade_dependents_tx(con, prior_conf) if prior_conf else []
                 con.execute("COMMIT")
@@ -817,7 +824,10 @@ def edit_entry_interactive(
                     "state": "confirmed",
                 }
 
-            tomb = con.execute("SELECT final_state FROM tombstones WHERE id = ?", (new_id,)).fetchone()
+            tomb = con.execute(
+                "SELECT final_state, origin, taint_mask FROM tombstones WHERE id = ?",
+                (new_id,),
+            ).fetchone()
             if tomb is not None and tomb["final_state"] == "rejected":
                 raise ReviewError(f"edited entry {new_id} matches a rejected tombstone")
             coll = con.execute("SELECT state FROM entries WHERE id = ?", (new_id,)).fetchone()
@@ -825,6 +835,12 @@ def edit_entry_interactive(
                 if coll["state"] == "rejected":
                     raise ReviewError(f"edited entry {new_id} matches a rejected entry")
                 raise ReviewError(f"edited entry {new_id} already exists in state {coll['state']!r}")
+            if tomb is not None:
+                tomb_rank = ES.ORIGIN_RANK.get(tomb["origin"], 1)
+                if tomb_rank < ES.ORIGIN_RANK[clamped_origin]:
+                    clamped_origin = store._origin_for_rank(tomb_rank)
+                eff_edit_taint |= int(tomb["taint_mask"] or 0) | store.taint_for_origin(tomb["origin"])
+                con.execute("DELETE FROM tombstones WHERE id = ? AND final_state != 'rejected'", (new_id,))
 
             superseded_ids = [eid]
             prior_confirmed = [eid] if old_row["state"] == "confirmed" else []
@@ -862,8 +878,8 @@ def edit_entry_interactive(
             con.execute(
                 "INSERT INTO entries("
                 "id, kind, name, text, why, project, state, origin, "
-                "valid_from, valid_until, recorded_at, event_time, reviewed_at, reviewed_by, payload_json"
-                ") VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?)",
+                "valid_from, valid_until, recorded_at, event_time, reviewed_at, reviewed_by, payload_json, intrinsic_taint_mask"
+                ") VALUES (?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     new_id,
                     validated["kind"],
@@ -879,6 +895,7 @@ def edit_entry_interactive(
                     ts,
                     reviewer,
                     validated["payload_json"],
+                    eff_edit_taint,
                 ),
             )
             store._insert_source(
@@ -891,6 +908,7 @@ def edit_entry_interactive(
                 proposed_at=ts,
                 content_hash=store._content_sha(validated["text"], validated["payload_json"]),
                 excerpt="",
+                taint_mask=eff_edit_taint,
             )
             con.execute(
                 "INSERT OR IGNORE INTO entry_links(from_id, to_id, rel_type, created_at) "
@@ -917,6 +935,7 @@ def edit_entry_interactive(
                     grounding_rev=1,
                     verified_at=ts,
                     evidence_ref=f"supersedes:{eid}",
+                    taint_mask=eff_edit_taint,
                 )
             for tg in old_entry.get("tags", ()):
                 con.execute(
@@ -966,7 +985,7 @@ def _evaluate_auto_verify_draft(
     eid = row["id"]
     proj = row["project"]
 
-    # Gate 1: strict origin whitelist (never auto-promote agent_inferred, external_doc, or preferences).
+    # Gate 1: strict origin & IFC whitelist (never auto-promote agent_inferred, external_doc, or preferences).
     if row["origin"] != "tool_verified":
         return False, "origin_not_tool_verified"
     if row["kind"] == "preference":
@@ -981,6 +1000,8 @@ def _evaluate_auto_verify_draft(
     ).fetchone()
     if untrusted_src is not None:
         return False, "untrusted_source_origin"
+    if store.evaluate_entry_ifc_ro(con, eid)["effective_taint_mask"] != store.TAINT_CLEAN:
+        return False, "ifc_tainted"
 
     # Gate 2: >=1 live-verified non-drifted anchor + valid confirmed depends_on closure.
     anchors, _, _ = store._fetch_entry_anchors_ro(con, eid)

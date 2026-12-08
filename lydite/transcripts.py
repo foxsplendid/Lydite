@@ -235,22 +235,30 @@ def _session_trust_map_ro(
         return {}
 
     con = None
-    rows_by_session: dict[str, list[tuple[str, str, str]]] = {}
+    rows_by_session: dict[str, list[tuple[str, str, str, str, int]]] = {}
     try:
         con = store._connect_ro(entries_db)
         with store._ro_snapshot(con):
+            has_src_tm = store._has_column_ro(con, "entry_sources", "taint_mask")
+            tm_sel = "s.taint_mask" if has_src_tm else "0 AS taint_mask"
             for off in range(0, len(session_ids), 450):
                 batch = session_ids[off : off + 450]
                 ph = ", ".join("?" for _ in batch)
                 for r in con.execute(
-                    "SELECT s.agent, s.session, e.state, e.origin "
+                    f"SELECT s.agent, s.session, s.origin AS src_origin, {tm_sel}, e.state, e.origin AS ent_origin "
                     "FROM entry_sources s "
                     "JOIN entries e ON e.id = s.entry_id "
                     f"WHERE s.session IN ({ph})",
                     batch,
                 ).fetchall():
                     rows_by_session.setdefault(r["session"], []).append(
-                        (_normalize_guard_agent(r["agent"]), r["state"], r["origin"])
+                        (
+                            _normalize_guard_agent(r["agent"]),
+                            r["state"],
+                            r["ent_origin"],
+                            r["src_origin"],
+                            int(r["taint_mask"] or 0),
+                        )
                     )
     except sqlite3.DatabaseError:
         return {}
@@ -265,8 +273,8 @@ def _session_trust_map_ro(
             continue
         norm_t = _normalize_guard_agent(agent)
         matched = [
-            (state, origin)
-            for norm_s, state, origin in cand_rows
+            (state, ent_origin, src_origin, src_tm)
+            for norm_s, state, ent_origin, src_origin, src_tm in cand_rows
             if norm_s == norm_t
             or norm_s not in _NATIVE_TRANSCRIPT_AGENTS
             or norm_t not in _NATIVE_TRANSCRIPT_AGENTS
@@ -274,15 +282,21 @@ def _session_trust_map_ro(
         if not matched:
             continue
         has_untrusted = any(
-            origin == "external_doc" or state == "rejected"
-            for state, origin in matched
+            ent_origin == "external_doc"
+            or src_origin == "external_doc"
+            or (src_tm & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED)) != 0
+            or state == "rejected"
+            for state, ent_origin, src_origin, src_tm in matched
         )
         active_confirmed = sum(
             1
-            for state, origin in matched
-            if state == "confirmed" and origin != "external_doc"
+            for state, ent_origin, src_origin, src_tm in matched
+            if state == "confirmed"
+            and ent_origin != "external_doc"
+            and src_origin != "external_doc"
+            and (src_tm & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED)) == 0
         )
-        superseded_count = sum(1 for state, _origin in matched if state == "superseded")
+        superseded_count = sum(1 for state, _eo, _so, _tm in matched if state == "superseded")
         out[(agent, session_id)] = {
             "quarantine": bool(has_untrusted),
             "active_confirmed": active_confirmed,
@@ -479,16 +493,18 @@ def fetch_entry_evidence_ro(
     query: str = "",
     max_chars: int = 500,
     allow_transcript_lookup: bool = True,
+    quarantined_sessions: set[tuple[str, str]] | None = None,
 ) -> list[dict]:
     """Read-only L1->L2 episodic evidence lookup for a single entry's exact `(agent, session)` sources.
 
     Returns stored source excerpts plus (only when `allow_transcript_lookup=True` and
     `transcripts.db` exists) bounded windows from matching redacted session rows.
-    Never creates `transcripts.db` and never scans unrelated sessions.
+    Never creates `transcripts.db` and never scans unrelated or quarantined sessions.
     """
     if not sources:
         return []
     eff_max = max(80, min(int(max_chars), 1000))
+    blocked_sess = quarantined_sessions or set()
     evidence: list[dict] = []
     session_keys: list[tuple[str, str]] = []
     seen_keys: set[tuple[str, str]] = set()
@@ -507,7 +523,13 @@ def fetch_entry_evidence_ro(
                     "snippet": _focused_window(excerpt, query, max_chars=eff_max),
                 }
             )
-        if agent and session and (agent, session) not in seen_keys and len(session_keys) < 4:
+        if (
+            agent
+            and session
+            and (agent, session) not in blocked_sess
+            and (agent, session) not in seen_keys
+            and len(session_keys) < 4
+        ):
             seen_keys.add((agent, session))
             session_keys.append((agent, session))
 

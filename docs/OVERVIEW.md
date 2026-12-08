@@ -18,8 +18,8 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 
 | 文件 / 目录 | 作用 |
 | --- | --- |
-| `entries.db` | 核心结构化记忆库（SQLite WAL）：包含 `projects`、`entries`、`entry_sources`、`entry_links`、`entry_anchors`、`entry_tags`、`outcome_events`、`tombstones`、`entries_fts`（5 列 `trigram` 全文索引）及可选派生的 `entry_embeddings`。 |
-| `transcripts.db` | 脱敏后的 L2 会话兜底库：由 `SessionEnd` 队列或 `lyd import-chat` 写入，受信任隔离门禁保护（自动隔离含被拒或外部未审草稿的会话）。 |
+| `entries.db` | 核心结构化记忆库（SQLite WAL）：包含 `projects`、`entries`、`entry_sources`（含来源级 `taint_mask`）、`entry_links`、`entry_anchors`（含 `grounding_rev` 与版本级 `taint_mask`）、`entry_tags`、`outcome_events`、`fold_checkpoints`、`dead_ends`、`skill_receipts`、`tombstones`、`entries_fts`（5 列 `trigram` 全文索引）及可选派生的 `entry_embeddings`。 |
+| `transcripts.db` | 脱敏后的 L2 会话兜底库与不可变折叠片段库（`episodes`）：由 `SessionEnd` 队列、`lyd import-chat` 或 `fold_context` 写入，受信任隔离门禁保护。 |
 | `config.json` | 可选本地向量检索配置（如本地 Ollama `bge-m3` 或兼容 OpenAI `/v1/embeddings` 端点）。 |
 | `queue/` | 轻量级 `SessionEnd` 追加队列（`queue.jsonl`）与跨平台内核写锁（`worker.lock`）。 |
 | `archives/` | `lyd gc --run` 生成的冷归档压缩包（`entries-YYYY.jsonl.gz`）。 |
@@ -31,6 +31,8 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 - `entry_schema.py`：6 类记忆模型、来源约束、正则脱敏前置与确定性内容哈希 ID。
 - `store.py`：SQLite WAL 读写锁、混合检索（FTS5 `trigram` + BM25 + RRF 向量重排 + 1-hop 图/标签扩展）、查询意图分类、检索置信度评估、跨会话聚合与时间差计算。
 - `anchors.py` & `invalidation.py`：可扩展多粒度结构锚点（Python `ast` 双哈希、`JSON/TOML/严格YAML子集` 键路径、通用多语言符号签名与自定义分析器注册）、`grounding_rev` 证据版本谱系、四值重巩固诊断（`VALID` / `BODY_DRIFT` / `CONTRACT_BROKEN` / `UNKNOWN`）、双时态过期与 `depends_on` 环安全级联。
+- `folding.py`：主动认知折叠检查点（`fold_context`）、有界 `ContinuationFrame` 接续帧生成与带环境锚点自动解封（`RETEST_NEEDED`）的负向死胡同记忆。
+- `compilation.py`：来源级与证据级信息流控制（IFC `taint_mask` 污点格，免疫后置重复提及 Taint DoS 并阻断多跳派生洗白）、`shell=False` 运行器独立执行凭证（`skill_receipts`）与慢速多凭证技能编译器（`lyd verify-skill` / `lyd compile-skill`）。
 - `review.py`：快照防漂移审阅、单键交互审阅（`lyd review -i`）、编辑器修订与 4 重门禁自动校验器（`--auto-verify`）。
 - `briefing.py`：无锁 `?mode=ro` 会话启动简报生成器。
 - `mcp_server.py`：标准 stdio JSON-RPC 2.0 MCP 服务端（支持多版本协议握手）。
