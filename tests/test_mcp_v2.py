@@ -113,7 +113,7 @@ class TestMCPV2Server(unittest.TestCase):
             "params": {"_meta": {"traceId": "t-1"}},
         })
         self.assertEqual(disc["result"]["protocolVersion"], "2026-07-28")
-        self.assertEqual(len(disc["result"]["tools"]), 6)
+        self.assertEqual(len(disc["result"]["tools"]), 8)
 
         self.assertEqual(self.server.handle({"jsonrpc": "2.0", "id": 4, "method": "ping"})["result"], {})
         self.assertIsNone(self.server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
@@ -133,13 +133,13 @@ class TestMCPV2Server(unittest.TestCase):
             resps = [srv.handle(req) for req in doc["requests"]]
             self.assertEqual(resps[0]["result"]["protocolVersion"], doc["requests"][0]["params"]["protocolVersion"])
             self.assertIsNone(resps[1])
-            self.assertEqual(len(resps[2]["result"]["tools"]), 6)
+            self.assertEqual(len(resps[2]["result"]["tools"]), 8)
 
         # Verify readOnlyHint metadata accurately separates read vs write tools
         by_name = {t["name"]: t for t in mcp_server.TOOLS}
-        for rname in ("get_briefing", "search", "recall_procedures", "get_entry"):
+        for rname in ("get_briefing", "search", "recall_procedures", "get_entry", "get_continuation_frame"):
             self.assertTrue(by_name[rname]["annotations"]["readOnlyHint"])
-        for wname in ("propose_entries", "record_outcome"):
+        for wname in ("propose_entries", "record_outcome", "fold_context"):
             self.assertFalse(by_name[wname]["annotations"]["readOnlyHint"])
 
     def test_ro_reads_on_uninitialized_store_create_zero_files(self):
@@ -149,8 +149,10 @@ class TestMCPV2Server(unittest.TestCase):
         s = srv.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "search", "arguments": {"query": "alpha", "include_transcripts": True}}})
         rp = srv.handle({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "recall_procedures", "arguments": {"query": "alpha"}}})
         ge = srv.handle({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_entry", "arguments": {"id": "e_0123456789ab"}}})
+        cf = srv.handle({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "get_continuation_frame", "arguments": {"project": "proj"}}})
         self.assertFalse(empty_root.exists())
         self.assertFalse(b["result"]["structuredContent"]["db_exists"])
+        self.assertFalse(cf["result"]["structuredContent"]["db_exists"])
         self.assertEqual(s["result"]["structuredContent"]["count"], 0)
         self.assertEqual(s["result"]["structuredContent"]["transcript_count"], 0)
         self.assertEqual(rp["result"]["structuredContent"]["count"], 0)

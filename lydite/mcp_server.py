@@ -10,7 +10,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from lydite import __version__, briefing, store, transcripts
+from lydite import __version__, briefing, folding, store, transcripts
 from lydite import entry_schema as ES
 
 VERSION = __version__
@@ -355,6 +355,107 @@ TOOLS = [
         },
         "annotations": {"title": "Record Procedure/Entry Outcome", **_OUTCOME_ANNOTATIONS},
     },
+    {
+        "name": "fold_context",
+        "description": (
+            "Idempotently fold an active working episode into immutable transcripts.db + entries.db "
+            "(draft candidate_entries, anchor-grounded dead_ends, and active_frontier) and return a "
+            "bounded <=1,200-token ContinuationFrame."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "fold_key": {"type": "string"},
+                "project": {"type": "string"},
+                "task_id": {"type": "string"},
+                "boundary_kind": {"type": "string", "enum": list(folding.BOUNDARY_KINDS)},
+                "summary": {"type": "string"},
+                "raw_episode": {"type": "string"},
+                "active_frontier": {"type": "array", "items": {"type": "string"}},
+                "candidate_entries": {"type": "array", "items": _ENTRY_ITEM_INPUT_SCHEMA},
+                "dead_ends": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "properties": {
+                            "hypothesis": {"type": "string"},
+                            "failure_evidence": {"type": "string"},
+                            "origin": {"type": "string", "enum": ["tool_verified", "agent_inferred"]},
+                            "anchors": _ENTRY_ITEM_INPUT_SCHEMA["properties"]["anchors"],
+                        },
+                        "required": ["hypothesis", "failure_evidence", "anchors"],
+                    },
+                },
+                "max_tokens": {"type": "integer", "minimum": 64, "maximum": 4000, "default": 1200},
+                "session": {"type": "string"},
+                "now": {"type": "string"},
+            },
+            "required": ["fold_key", "project", "task_id", "summary"],
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "fold_key": {"type": "string"},
+                "project": {"type": "string"},
+                "task_id": {"type": "string"},
+                "boundary_kind": {"type": "string"},
+                "episode_id": {"type": "string"},
+                "payload_sha256": {"type": "string"},
+                "idempotent_replay": {"type": "boolean"},
+                "checkpoint_status": {"type": "string"},
+                "proposed_entries": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                "dead_end_ids": {"type": "array", "items": {"type": "string"}},
+                "continuation_frame": {"type": "object", "additionalProperties": True},
+            },
+            "required": [
+                "fold_key",
+                "project",
+                "task_id",
+                "episode_id",
+                "payload_sha256",
+                "idempotent_replay",
+                "continuation_frame",
+            ],
+        },
+        "annotations": {"title": "Fold Active Working Context", **_OUTCOME_ANNOTATIONS},
+    },
+    {
+        "name": "get_continuation_frame",
+        "description": (
+            "Return the lock-free (?mode=ro), token-bounded ContinuationFrame for a project/task, "
+            "automatically unblocking drifted dead-ends from ACTIVE to RETEST_NEEDED."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string"},
+                "cwd": {"type": "string"},
+                "task_id": {"type": "string"},
+                "max_tokens": {"type": "integer", "minimum": 64, "maximum": 4000, "default": 1200},
+                "now": {"type": "string"},
+            },
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "db_exists": {"type": "boolean"},
+                "project": {"type": ["string", "null"]},
+                "task_id": {"type": ["string", "null"]},
+                "checkpoint": {"type": ["object", "null"], "additionalProperties": True},
+                "active_frontier": {"type": "array", "items": {"type": "string"}},
+                "active_dead_ends": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                "retest_needed_dead_ends": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                "unknown_dead_ends": {"type": "array", "items": {"type": "object", "additionalProperties": True}},
+                "token_estimator": {"type": "string"},
+                "token_estimate": {"type": "integer"},
+                "max_tokens": {"type": "integer"},
+                "chars": {"type": "integer"},
+                "text": {"type": "string"},
+            },
+            "required": ["db_exists", "project", "token_estimate", "max_tokens", "chars", "text"],
+        },
+        "annotations": {"title": "Get Continuation Frame", **_READ_ONLY_ANNOTATIONS},
+    },
 ]
 
 _CLIENT_AGENT_ALIASES = {
@@ -626,6 +727,58 @@ class MCPServer:
             session = self._effective_session(meta)
         return store.record_outcome(self._root(), entry_id, outcome, session=session)
 
+    def _tool_fold_context(self, args: dict, meta: dict) -> dict:
+        raw_max = args.get("max_tokens", folding.DEFAULT_MAX_CONTINUATION_TOKENS)
+        if isinstance(raw_max, bool) or not isinstance(raw_max, int):
+            raise ES.EntryValidationError("max_tokens must be an integer")
+        now_arg = _require_optional_str(args.get("now"), "now")
+        if args.get("session") is not None:
+            session = _require_optional_str(args.get("session"), "session") or ""
+        else:
+            session = self._effective_session(meta)
+        payload = dict(args)
+        raw_cands = payload.get("candidate_entries")
+        if isinstance(raw_cands, list):
+            norm_cands = []
+            for idx, item in enumerate(raw_cands):
+                if not isinstance(item, dict):
+                    raise ES.EntryValidationError(f"candidate_entries[{idx}] must be an object")
+                c_copy = dict(item)
+                if "agent" in c_copy and c_copy["agent"] is not None:
+                    cl_ag = _normalize_client_agent(c_copy["agent"], "")
+                    if cl_ag:
+                        c_copy["agent"] = cl_ag
+                    else:
+                        c_copy.pop("agent", None)
+                norm_cands.append(c_copy)
+            payload["candidate_entries"] = norm_cands
+        return folding.fold_context(
+            self._root(),
+            payload,
+            agent=self._effective_agent(meta),
+            session=session,
+            via_mcp=True,
+            now=now_arg,
+            max_tokens=raw_max,
+        )
+
+    def _tool_get_continuation_frame(self, args: dict, _meta: dict) -> dict:
+        project = _require_optional_str(args.get("project"), "project")
+        cwd = _require_optional_str(args.get("cwd"), "cwd")
+        task_id = _require_optional_str(args.get("task_id"), "task_id")
+        now_arg = _require_optional_str(args.get("now"), "now")
+        raw_max = args.get("max_tokens", folding.DEFAULT_MAX_CONTINUATION_TOKENS)
+        if isinstance(raw_max, bool) or not isinstance(raw_max, int):
+            raise ES.EntryValidationError("max_tokens must be an integer")
+        return folding.build_continuation_frame_ro(
+            self._root(),
+            project=project,
+            cwd=cwd,
+            task_id=task_id,
+            max_tokens=raw_max,
+            now=now_arg,
+        )
+
     def handle(self, req: object) -> dict | None:
         if not isinstance(req, dict):
             return {"jsonrpc": "2.0", "id": None, "error": {"code": -32600, "message": "Invalid Request"}}
@@ -725,6 +878,8 @@ class MCPServer:
                 "get_entry": self._tool_get_entry,
                 "propose_entries": self._tool_propose_entries,
                 "record_outcome": self._tool_record_outcome,
+                "fold_context": self._tool_fold_context,
+                "get_continuation_frame": self._tool_get_continuation_frame,
             }
             fn = dispatch.get(name)
             if fn is None:

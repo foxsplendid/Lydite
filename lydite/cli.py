@@ -16,6 +16,7 @@ from pathlib import Path
 from lydite import entry_schema as ES
 from lydite import (
     briefing,
+    folding,
     gc,
     hooks,
     maintain,
@@ -687,6 +688,77 @@ def _cmd_render_note(args: argparse.Namespace, root: Path) -> int:
     return 0
 
 
+def _cmd_fold(args: argparse.Namespace, root: Path) -> int:
+    action = args.fold_action
+    if action == "checkpoint":
+        if args.file == "-":
+            raw_json = sys.stdin.read()
+        else:
+            raw_json = Path(args.file).read_text(encoding="utf-8")
+        try:
+            payload = json.loads(raw_json)
+        except json.JSONDecodeError as exc:
+            raise ES.EntryValidationError(f"invalid fold JSON payload: {exc}") from exc
+        res = folding.fold_context(
+            root,
+            payload,
+            agent=args.agent or "cli",
+            session=args.session or "",
+            via_mcp=False,
+            max_tokens=args.max_tokens,
+        )
+        if args.json:
+            _print_json(res)
+        else:
+            sys.stdout.write(res["continuation_frame"]["text"])
+        return 0
+
+    if action == "frame":
+        res = folding.build_continuation_frame_ro(
+            root,
+            project=args.project,
+            cwd=args.cwd,
+            task_id=args.task_id,
+            max_tokens=args.max_tokens,
+        )
+        if args.json:
+            _print_json(res)
+        else:
+            sys.stdout.write(res["text"])
+        return 0
+
+    if action == "resolve":
+        res = folding.resolve_task_folds(
+            root,
+            project=args.project,
+            task_id=args.task_id,
+            status=args.status,
+        )
+        if args.json:
+            _print_json(res)
+        else:
+            sys.stdout.write(
+                f"Task {res['task_id']!r} ({res['project']}) marked {res['status']} "
+                f"(checkpoints={res['checkpoints_updated']}, dead_ends={res['dead_ends_updated']}).\n"
+            )
+        return 0
+
+    if action == "sync":
+        res = folding.sync_dead_ends(
+            root,
+            project=args.project,
+            task_id=args.task_id,
+            run=args.run,
+        )
+        if args.json:
+            _print_json(res)
+        else:
+            mode = "Applied" if args.run else "Dry-run"
+            sys.stdout.write(f"{mode} dead-end anchor transitions: {len(res['transitions'])}\n")
+        return 0
+    return 1
+
+
 _HELP_EPILOG = """Command groups:
   Onboarding & diagnostics:
     init            Initialize $LYDITE_HOME and register canonical git/cwd project root
@@ -985,6 +1057,70 @@ def build_parser() -> argparse.ArgumentParser:
     p_rnote.add_argument("--out", default=None, help="Write Markdown atomically to file instead of stdout")
     p_rnote.add_argument("--json", action="store_true", help="Emit JSON output")
 
+    p_fold = sub.add_parser(
+        "fold",
+        parents=[root_parent],
+        help="Cognitive context folding: persist checkpoints/dead-ends, emit ContinuationFrame, or resolve tasks",
+    )
+    fold_sub = p_fold.add_subparsers(dest="fold_action", required=True)
+
+    p_fold_cp = fold_sub.add_parser(
+        "checkpoint",
+        parents=[root_parent],
+        help="Atomically fold a JSON episode payload ('-' for stdin) into transcripts.db + entries.db",
+    )
+    p_fold_cp.add_argument("file", help="Path to fold payload JSON file or '-' for stdin")
+    p_fold_cp.add_argument("--agent", default="cli", help="Source agent identifier")
+    p_fold_cp.add_argument("--session", default="", help="Source session identifier")
+    p_fold_cp.add_argument(
+        "--max-tokens",
+        type=int,
+        default=folding.DEFAULT_MAX_CONTINUATION_TOKENS,
+        help="Maximum ContinuationFrame token budget (default 1200)",
+    )
+    p_fold_cp.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_fold_fr = fold_sub.add_parser(
+        "frame",
+        parents=[root_parent],
+        help="Emit lock-free (?mode=ro) token-bounded ContinuationFrame for a project/task",
+    )
+    p_fold_fr.add_argument("--project", default=None, help="Project identifier")
+    p_fold_fr.add_argument("--cwd", default=None, help="Directory used to resolve project")
+    p_fold_fr.add_argument("--task-id", default=None, help="Optional task identifier")
+    p_fold_fr.add_argument(
+        "--max-tokens",
+        type=int,
+        default=folding.DEFAULT_MAX_CONTINUATION_TOKENS,
+        help="Maximum ContinuationFrame token budget (default 1200)",
+    )
+    p_fold_fr.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_fold_res = fold_sub.add_parser(
+        "resolve",
+        parents=[root_parent],
+        help="Mark all checkpoints and dead-ends of a finished task RESOLVED or ARCHIVED",
+    )
+    p_fold_res.add_argument("--project", required=True, help="Project identifier")
+    p_fold_res.add_argument("--task-id", required=True, help="Task identifier")
+    p_fold_res.add_argument(
+        "--status",
+        choices=("RESOLVED", "ARCHIVED"),
+        default="RESOLVED",
+        help="Target terminal task status (default RESOLVED)",
+    )
+    p_fold_res.add_argument("--json", action="store_true", help="Emit JSON output")
+
+    p_fold_sync = fold_sub.add_parser(
+        "sync",
+        parents=[root_parent],
+        help="Preview or persist (--run) anchor-driven ACTIVE <-> RETEST_NEEDED dead-end transitions",
+    )
+    p_fold_sync.add_argument("--project", default=None, help="Optional project filter")
+    p_fold_sync.add_argument("--task-id", default=None, help="Optional task filter")
+    p_fold_sync.add_argument("--run", action="store_true", help="Persist transitions under writer lock")
+    p_fold_sync.add_argument("--json", action="store_true", help="Emit JSON output")
+
     return parser
 
 
@@ -1033,6 +1169,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_sessions(args, root)
         if args.command == "render-note":
             return _cmd_render_note(args, root)
+        if args.command == "fold":
+            return _cmd_fold(args, root)
         if args.command == "config":
             return _cmd_config(args, root)
     except review.ReviewSafetyError as exc:

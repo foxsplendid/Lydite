@@ -37,6 +37,21 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_project_time
     ON sessions(project, session_at DESC, captured_at DESC);
+CREATE TABLE IF NOT EXISTS episodes (
+    episode_id TEXT PRIMARY KEY,
+    project TEXT NOT NULL DEFAULT '',
+    task_id TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    boundary_kind TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    raw_body TEXT NOT NULL DEFAULT '',
+    content_sha256 TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    anchor_snapshot_json TEXT NOT NULL DEFAULT '{}'
+);
+CREATE INDEX IF NOT EXISTS idx_episodes_project_task
+    ON episodes(project, task_id, created_at DESC);
 """
 
 _TRIGGER_STATEMENTS = (
@@ -69,9 +84,66 @@ def transcripts_db_path(root: Path | str | None = None) -> Path:
 
 
 def ensure_transcripts_schema(con: sqlite3.Connection) -> None:
-    if con.execute(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcripts_fts'"
-    ).fetchone() is not None:
+    has_fts = (
+        con.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='transcripts_fts'"
+        ).fetchone()
+        is not None
+    )
+    if has_fts:
+        has_episodes = (
+            con.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='episodes'"
+            ).fetchone()
+            is not None
+        )
+        if has_episodes:
+            ep_cols = {r[1] for r in con.execute("PRAGMA table_info(episodes)").fetchall()}
+            if "anchor_snapshot_json" in ep_cols:
+                return
+            con.execute("BEGIN IMMEDIATE")
+            try:
+                con.execute("ALTER TABLE episodes ADD COLUMN anchor_snapshot_json TEXT NOT NULL DEFAULT '{}'")
+                con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('schema_version', 'transcripts/2.1')")
+                con.execute("COMMIT")
+            except Exception:
+                try:
+                    con.execute("ROLLBACK")
+                except sqlite3.DatabaseError:
+                    pass
+                raise
+            return
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            con.execute(
+                """
+                CREATE TABLE IF NOT EXISTS episodes (
+                    episode_id TEXT PRIMARY KEY,
+                    project TEXT NOT NULL DEFAULT '',
+                    task_id TEXT NOT NULL DEFAULT '',
+                    agent TEXT NOT NULL DEFAULT '',
+                    session_id TEXT NOT NULL DEFAULT '',
+                    boundary_kind TEXT NOT NULL,
+                    summary TEXT NOT NULL DEFAULT '',
+                    raw_body TEXT NOT NULL DEFAULT '',
+                    content_sha256 TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    anchor_snapshot_json TEXT NOT NULL DEFAULT '{}'
+                )
+                """
+            )
+            con.execute(
+                "CREATE INDEX IF NOT EXISTS idx_episodes_project_task "
+                "ON episodes(project, task_id, created_at DESC)"
+            )
+            con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('schema_version', 'transcripts/2.1')")
+            con.execute("COMMIT")
+        except Exception:
+            try:
+                con.execute("ROLLBACK")
+            except sqlite3.DatabaseError:
+                pass
+            raise
         return
     con.execute("BEGIN IMMEDIATE")
     try:
@@ -90,7 +162,7 @@ def ensure_transcripts_schema(con: sqlite3.Connection) -> None:
             ) from exc
         for trig in _TRIGGER_STATEMENTS:
             con.execute(trig)
-        con.execute("INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', 'transcripts/2.0')")
+        con.execute("INSERT OR IGNORE INTO meta(k, v) VALUES ('schema_version', 'transcripts/2.1')")
         con.execute("COMMIT")
     except Exception:
         try:
@@ -1173,3 +1245,96 @@ def import_chat_archive(
         "providers": sorted(providers_seen),
         "db_path": str(db),
     }
+
+
+def store_immutable_episode(
+    root: Path | str | None,
+    *,
+    episode_id: str,
+    project: str,
+    task_id: str,
+    agent: str,
+    session_id: str,
+    boundary_kind: str,
+    summary: str,
+    raw_body: str,
+    content_sha256: str,
+    created_at: str,
+    anchor_snapshot_json: str = "{}",
+    _locked: bool = False,
+) -> dict:
+    """Persist an immutable, redacted cognitive-fold episode into `transcripts.db` (`INSERT OR IGNORE`)."""
+    data_root = Path(root or store.default_data_root())
+
+    def _write_locked() -> dict:
+        data_root.mkdir(parents=True, exist_ok=True)
+        tdb = transcripts_db_path(data_root)
+        con = store._connect_rw(tdb)
+        try:
+            ensure_transcripts_schema(con)
+            con.execute("BEGIN IMMEDIATE")
+            cur = con.execute(
+                "INSERT OR IGNORE INTO episodes("
+                "episode_id, project, task_id, agent, session_id, boundary_kind, "
+                "summary, raw_body, content_sha256, created_at, anchor_snapshot_json"
+                ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    episode_id,
+                    project,
+                    task_id,
+                    agent,
+                    session_id,
+                    boundary_kind,
+                    summary,
+                    raw_body,
+                    content_sha256,
+                    created_at,
+                    anchor_snapshot_json,
+                ),
+            )
+            row = con.execute("SELECT * FROM episodes WHERE episode_id = ?", (episode_id,)).fetchone()
+            con.execute("COMMIT")
+            return {
+                "episode_id": episode_id,
+                "created": cur.rowcount == 1,
+                "episode": dict(row) if row is not None else {},
+                "db_path": str(tdb),
+            }
+        except Exception:
+            try:
+                con.execute("ROLLBACK")
+            except sqlite3.DatabaseError:
+                pass
+            raise
+        finally:
+            con.close()
+
+    if _locked:
+        return _write_locked()
+    with store.write_lock(data_root):
+        return _write_locked()
+
+
+def get_episode_ro(root: Path | str | None, episode_id: str) -> dict | None:
+    """Read an immutable folded episode by `episode_id` (`?mode=ro`)."""
+    data_root = Path(root or store.default_data_root())
+    tdb = transcripts_db_path(data_root)
+    if not tdb.is_file() or not isinstance(episode_id, str) or not episode_id.strip():
+        return None
+    con = None
+    try:
+        con = store._connect_ro(tdb)
+        with store._ro_snapshot(con):
+            has_ep = (
+                con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='episodes'").fetchone()
+                is not None
+            )
+            if not has_ep:
+                return None
+            row = con.execute("SELECT * FROM episodes WHERE episode_id = ?", (episode_id.strip(),)).fetchone()
+            return dict(row) if row is not None else None
+    except sqlite3.DatabaseError:
+        return None
+    finally:
+        if con is not None:
+            con.close()

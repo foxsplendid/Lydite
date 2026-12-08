@@ -139,6 +139,44 @@ CREATE TABLE IF NOT EXISTS entry_tags (
     PRIMARY KEY (entry_id, tag)
 );
 CREATE INDEX IF NOT EXISTS idx_entry_tags_tag ON entry_tags(tag);
+CREATE TABLE IF NOT EXISTS fold_checkpoints (
+    fold_key TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    boundary_kind TEXT NOT NULL,
+    payload_sha256 TEXT NOT NULL,
+    episode_id TEXT NOT NULL,
+    agent TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL DEFAULT '',
+    active_frontier_json TEXT NOT NULL DEFAULT '[]',
+    proposed_entry_ids_json TEXT NOT NULL DEFAULT '[]',
+    dead_end_ids_json TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    created_at TEXT NOT NULL,
+    resolved_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_fold_checkpoints_proj_task
+    ON fold_checkpoints(project, task_id, status, created_at DESC);
+CREATE TABLE IF NOT EXISTS dead_ends (
+    dead_end_id TEXT PRIMARY KEY,
+    project TEXT NOT NULL,
+    task_id TEXT NOT NULL,
+    hypothesis_key TEXT NOT NULL,
+    hypothesis TEXT NOT NULL,
+    failure_evidence TEXT NOT NULL,
+    episode_id TEXT NOT NULL DEFAULT '',
+    agent TEXT NOT NULL DEFAULT '',
+    session_id TEXT NOT NULL DEFAULT '',
+    origin TEXT NOT NULL DEFAULT 'tool_verified',
+    status TEXT NOT NULL DEFAULT 'ACTIVE',
+    anchors_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE(project, task_id, hypothesis_key)
+);
+CREATE INDEX IF NOT EXISTS idx_dead_ends_proj_status
+    ON dead_ends(project, status, task_id, updated_at DESC);
 """
 
 _TRIGGER_STATEMENTS = (
@@ -384,6 +422,56 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
             "UPDATE entries SET active_grounding_rev = COALESCE("
             "(SELECT MAX(grounding_rev) FROM entry_anchors WHERE entry_anchors.entry_id = entries.id), 0)"
         )
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS fold_checkpoints (
+            fold_key TEXT PRIMARY KEY,
+            project TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            boundary_kind TEXT NOT NULL,
+            payload_sha256 TEXT NOT NULL,
+            episode_id TEXT NOT NULL,
+            agent TEXT NOT NULL DEFAULT '',
+            session_id TEXT NOT NULL DEFAULT '',
+            summary TEXT NOT NULL DEFAULT '',
+            active_frontier_json TEXT NOT NULL DEFAULT '[]',
+            proposed_entry_ids_json TEXT NOT NULL DEFAULT '[]',
+            dead_end_ids_json TEXT NOT NULL DEFAULT '[]',
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            created_at TEXT NOT NULL,
+            resolved_at TEXT
+        )
+        """
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_fold_checkpoints_proj_task "
+        "ON fold_checkpoints(project, task_id, status, created_at DESC)"
+    )
+    con.execute(
+        """
+        CREATE TABLE IF NOT EXISTS dead_ends (
+            dead_end_id TEXT PRIMARY KEY,
+            project TEXT NOT NULL,
+            task_id TEXT NOT NULL,
+            hypothesis_key TEXT NOT NULL,
+            hypothesis TEXT NOT NULL,
+            failure_evidence TEXT NOT NULL,
+            episode_id TEXT NOT NULL DEFAULT '',
+            agent TEXT NOT NULL DEFAULT '',
+            session_id TEXT NOT NULL DEFAULT '',
+            origin TEXT NOT NULL DEFAULT 'tool_verified',
+            status TEXT NOT NULL DEFAULT 'ACTIVE',
+            anchors_json TEXT NOT NULL DEFAULT '[]',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            UNIQUE(project, task_id, hypothesis_key)
+        )
+        """
+    )
+    con.execute(
+        "CREATE INDEX IF NOT EXISTS idx_dead_ends_proj_status "
+        "ON dead_ends(project, status, task_id, updated_at DESC)"
+    )
     con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('schema_version', ?)", (ES.SCHEMA_VERSION,))
 
 
@@ -397,11 +485,13 @@ def _ensure_schema(con: sqlite3.Connection) -> None:
     if has_fts:
         anc_cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
         entry_cols = {r[1] for r in con.execute("PRAGMA table_info(entries)").fetchall()}
+        has_fold = _has_table_ro(con, "fold_checkpoints") and _has_table_ro(con, "dead_ends")
         if (
             "grounding_rev" in anc_cols
             and "selector_json" in anc_cols
             and "file_sha256" in anc_cols
             and "active_grounding_rev" in entry_cols
+            and has_fold
         ):
             return
         con.execute("BEGIN IMMEDIATE")
@@ -1144,9 +1234,19 @@ def _propose_validated_tx(
     agent: str,
     session: str,
     ts_now: str,
+    from_fold: bool = False,
+    pre_resolved_anchors: list[dict] | None = None,
 ) -> dict:
     eid = entry["id"]
     c_sha = _content_sha(entry["text"], entry["payload_json"])
+
+    if from_fold:
+        if entry.get("action") == "retract" or any(
+            lk["rel_type"] in ("retracts", "contradicts") for lk in entry["links"]
+        ):
+            raise ES.EntryValidationError(
+                "fold_context candidate_entries cannot retract or contest existing entries; use propose_entries"
+            )
 
     tomb = con.execute("SELECT final_state FROM tombstones WHERE id = ?", (eid,)).fetchone()
     if tomb is not None and tomb["final_state"] == "rejected":
@@ -1174,6 +1274,14 @@ def _propose_validated_tx(
 
     clamped_origin, was_clamped = _clamp_derived_origin(con, eid, entry["origin"], effective_links)
     if existing is not None and existing["state"] in ("confirmed", "stale"):
+        if from_fold:
+            return {
+                "id": eid,
+                "status": "already_active",
+                "state": existing["state"],
+                "origin": existing["origin"],
+                "origin_clamped": False,
+            }
         _insert_source(
             con,
             entry_id=eid,
@@ -1194,8 +1302,12 @@ def _propose_validated_tx(
         }
 
     if existing is None:
-        resolved_anchors = _dedup_resolved_anchors(
-            [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        resolved_anchors = (
+            list(pre_resolved_anchors)
+            if pre_resolved_anchors is not None
+            else _dedup_resolved_anchors(
+                [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+            )
         )
         if tomb is not None and tomb["final_state"] != "rejected":
             con.execute(
@@ -1237,6 +1349,14 @@ def _propose_validated_tx(
             _insert_anchor_revision_tx(con, eid, resolved_anchors, grounding_rev=1)
         status = "created"
     elif existing["state"] == "draft":
+        if from_fold:
+            return {
+                "id": eid,
+                "status": "existing_draft",
+                "state": "draft",
+                "origin": existing["origin"],
+                "origin_clamped": False,
+            }
         # Keep existing draft anchors and non-derived links untouched; allow adding
         # immutable derived_from lineage and clamping origin downward only.
         eff_rank = min(ES.ORIGIN_RANK[existing["origin"]], ES.ORIGIN_RANK[clamped_origin])
@@ -1257,8 +1377,12 @@ def _propose_validated_tx(
     elif existing["state"] == "superseded":
         # superseded -> reopen cleanly as draft; reset execution outcome counters
         # alongside review/stale state so re-drafted entries match draft export invariants.
-        resolved_anchors = _dedup_resolved_anchors(
-            [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        resolved_anchors = (
+            list(pre_resolved_anchors)
+            if pre_resolved_anchors is not None
+            else _dedup_resolved_anchors(
+                [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+            )
         )
         con.execute(
             "UPDATE entries SET state = 'draft', why = ?, origin = ?, valid_from = ?, "
@@ -3590,8 +3714,48 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                     "SELECT entry_id, tag FROM entry_tags ORDER BY entry_id ASC, tag ASC"
                 ).fetchall():
                     records.append({"type": "entry_tag", **dict(r)})
+
+            if _has_table_ro(con, "fold_checkpoints"):
+                for r in con.execute(
+                    "SELECT fold_key, project, task_id, boundary_kind, payload_sha256, episode_id, "
+                    "agent, session_id, summary, active_frontier_json, proposed_entry_ids_json, "
+                    "dead_end_ids_json, status, created_at, resolved_at "
+                    "FROM fold_checkpoints ORDER BY fold_key ASC"
+                ).fetchall():
+                    records.append({"type": "fold_checkpoint", **dict(r)})
+
+            if _has_table_ro(con, "dead_ends"):
+                for r in con.execute(
+                    "SELECT dead_end_id, project, task_id, hypothesis_key, hypothesis, failure_evidence, "
+                    "episode_id, agent, session_id, origin, status, anchors_json, created_at, updated_at "
+                    "FROM dead_ends ORDER BY dead_end_id ASC"
+                ).fetchall():
+                    records.append({"type": "dead_end", **dict(r)})
     finally:
         con.close()
+
+    from lydite import transcripts as TX
+
+    tdb = TX.transcripts_db_path(data_root)
+    if tdb.is_file():
+        tcon = None
+        try:
+            tcon = _connect_ro(tdb)
+            with _ro_snapshot(tcon):
+                if _has_table_ro(tcon, "episodes"):
+                    has_snap = _has_column_ro(tcon, "episodes", "anchor_snapshot_json")
+                    snap_sel = "anchor_snapshot_json" if has_snap else "'{}' AS anchor_snapshot_json"
+                    for er in tcon.execute(
+                        "SELECT episode_id, project, task_id, agent, session_id, boundary_kind, "
+                        f"summary, raw_body, content_sha256, created_at, {snap_sel} "
+                        "FROM episodes ORDER BY episode_id ASC"
+                    ).fetchall():
+                        records.append({"type": "fold_episode", **dict(er)})
+        except sqlite3.DatabaseError:
+            pass
+        finally:
+            if tcon is not None:
+                tcon.close()
 
     lines = [
         json.dumps(rec, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -3644,11 +3808,18 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
         "entry_anchor": [],
         "outcome_event": [],
         "entry_tag": [],
+        "fold_checkpoint": [],
+        "dead_end": [],
+        "fold_episode": [],
     }
     saw_meta = False
     seen_projects: set[str] = set()
     seen_tombstones: set[str] = set()
     seen_entries: set[str] = set()
+    seen_fold_keys: set[str] = set()
+    seen_dead_ends: set[str] = set()
+    seen_dead_end_slots: set[tuple[str, str, str]] = set()
+    seen_episodes: set[str] = set()
 
     for line_no, raw_line in enumerate(text.replace("\r\n", "\n").split("\n"), start=1):
         line = raw_line.strip()
@@ -4149,6 +4320,34 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
             if raw_tag != norm_tag:
                 raise ES.EntryValidationError(f"non-canonical entry_tag.tag: {raw_tag!r}")
             parsed["entry_tag"].append({"entry_id": eid, "tag": norm_tag})
+        elif rtype == "fold_checkpoint":
+            from lydite import folding as FLD
+
+            validated_cp = FLD.validate_imported_fold_checkpoint(rec)
+            if validated_cp["fold_key"] in seen_fold_keys:
+                raise ES.EntryValidationError(f"duplicate fold_checkpoint record: {validated_cp['fold_key']!r}")
+            seen_fold_keys.add(validated_cp["fold_key"])
+            parsed["fold_checkpoint"].append(validated_cp)
+        elif rtype == "dead_end":
+            from lydite import folding as FLD
+
+            validated_de = FLD.validate_imported_dead_end(rec)
+            if validated_de["dead_end_id"] in seen_dead_ends:
+                raise ES.EntryValidationError(f"duplicate dead_end record: {validated_de['dead_end_id']!r}")
+            slot = (validated_de["project"], validated_de["task_id"], validated_de["hypothesis_key"])
+            if slot in seen_dead_end_slots:
+                raise ES.EntryValidationError(f"duplicate dead_end slot: {slot!r}")
+            seen_dead_ends.add(validated_de["dead_end_id"])
+            seen_dead_end_slots.add(slot)
+            parsed["dead_end"].append(validated_de)
+        elif rtype == "fold_episode":
+            from lydite import folding as FLD
+
+            validated_ep = FLD.validate_imported_fold_episode(rec)
+            if validated_ep["episode_id"] in seen_episodes:
+                raise ES.EntryValidationError(f"duplicate fold_episode record: {validated_ep['episode_id']!r}")
+            seen_episodes.add(validated_ep["episode_id"])
+            parsed["fold_episode"].append(validated_ep)
 
     if not saw_meta:
         raise ES.EntryValidationError("empty export file missing meta header")
@@ -4195,6 +4394,9 @@ def _plan_and_validate_import(
     live_projects: dict[str, list[str]],
     live_entries: dict[str, dict],
     live_tombstones: dict[str, dict],
+    live_folds: dict[str, dict] | None = None,
+    live_dead_ends: dict[str, dict] | None = None,
+    live_closed_tasks: set[tuple[str, str]] | None = None,
 ) -> dict:
     incoming_entry_ids = {e["id"] for e in parsed["entry"]}
     incoming_tombstone_ids = {t["id"] for t in parsed["tombstone"]}
@@ -4274,9 +4476,7 @@ def _plan_and_validate_import(
         pid: list(roots) for pid, roots in live_projects.items()
     }
     for p in insert_projects:
-        effective_project_roots[p["project_id"]] = [
-            normalize_path(r) for r in json.loads(p["repo_roots_json"])
-        ]
+        effective_project_roots[p["project_id"]] = list(json.loads(p["repo_roots_json"]))
 
     imported_entry_by_id = {e["id"]: e for e in insert_entries}
     for anc in insert_anchors:
@@ -4287,14 +4487,140 @@ def _plan_and_validate_import(
         proj_roots = effective_project_roots.get(proj)
         if not proj_roots:
             raise ES.EntryValidationError(f"unknown project {proj!r} for anchor on {ent['id']}")
-        anc_norm = normalize_path(anc["repo_root"])
-        if not any(
-            anc_norm == rn or anc_norm.startswith(rn.rstrip("/") + "/")
-            for rn in proj_roots
-        ):
+        if _match_root_prefix(Path(anc["repo_root"]), proj_roots) is None:
             raise ES.EntryValidationError(
                 f"anchor repo_root {anc['repo_root']!r} does not belong to project {proj!r}"
             )
+
+    live_folds_map = live_folds or {}
+    live_de_map = live_dead_ends or {}
+    live_de_by_slot = {
+        (v["project"], v["task_id"], v["hypothesis_key"]): v
+        for v in live_de_map.values()
+    }
+    closed_live_tasks = set(live_closed_tasks or ())
+
+    incoming_all_entry_ids = incoming_entry_ids | incoming_tombstone_ids
+    incoming_dead_end_ids = {de["dead_end_id"] for de in parsed.get("dead_end", ())}
+    incoming_episodes_by_id = {ep["episode_id"]: ep for ep in parsed.get("fold_episode", ())}
+
+    # Detect closed tasks within the export stream and forbid mixed open/closed task lifecycle states.
+    stream_closed_tasks: set[tuple[str, str]] = set()
+    stream_open_tasks: set[tuple[str, str]] = set()
+    for cp in parsed.get("fold_checkpoint", ()):
+        tkey = (cp["project"], cp["task_id"])
+        if cp["status"] in ("RESOLVED", "ARCHIVED"):
+            stream_closed_tasks.add(tkey)
+        else:
+            stream_open_tasks.add(tkey)
+    for de in parsed.get("dead_end", ()):
+        tkey = (de["project"], de["task_id"])
+        if de["status"] in ("RESOLVED", "ARCHIVED"):
+            stream_closed_tasks.add(tkey)
+        else:
+            stream_open_tasks.add(tkey)
+    mixed_tasks = stream_closed_tasks & stream_open_tasks
+    if mixed_tasks:
+        raise ES.EntryValidationError(
+            f"inconsistent task lifecycle statuses (open vs resolved/archived) in export for {sorted(mixed_tasks)[0]!r}"
+        )
+
+    insert_folds: list[dict] = []
+    for cp in parsed.get("fold_checkpoint", ()):
+        proj = cp["project"]
+        if proj not in effective_project_roots:
+            raise ES.EntryValidationError(f"unknown project {proj!r} for fold_checkpoint {cp['fold_key']!r}")
+        tkey = (proj, cp["task_id"])
+        if tkey in closed_live_tasks and cp["status"] not in ("RESOLVED", "ARCHIVED"):
+            raise ES.EntryValidationError(
+                f"import blocked: cannot reopen resolved/archived task {tkey!r} with active checkpoint {cp['fold_key']!r}"
+            )
+        for prop_eid in json.loads(cp["proposed_entry_ids_json"]):
+            if prop_eid not in incoming_all_entry_ids:
+                raise ES.EntryValidationError(
+                    f"dangling proposed_entry_id {prop_eid!r} in fold_checkpoint {cp['fold_key']!r}"
+                )
+        for ref_de_id in json.loads(cp["dead_end_ids_json"]):
+            if ref_de_id not in incoming_dead_end_ids:
+                raise ES.EntryValidationError(
+                    f"dangling dead_end_id {ref_de_id!r} in fold_checkpoint {cp['fold_key']!r}"
+                )
+        ep_match = incoming_episodes_by_id.get(cp["episode_id"])
+        if ep_match is not None:
+            if (
+                ep_match["project"] != proj
+                or ep_match["task_id"] != cp["task_id"]
+                or ep_match["boundary_kind"] != cp["boundary_kind"]
+                or ep_match["summary"] != cp["summary"]
+            ):
+                raise ES.EntryValidationError(
+                    f"fold_checkpoint {cp['fold_key']!r} metadata disagrees with fold_episode {cp['episode_id']!r}"
+                )
+        existing_cp = live_folds_map.get(cp["fold_key"])
+        if existing_cp is not None:
+            immutable_fields = (
+                "project",
+                "task_id",
+                "boundary_kind",
+                "payload_sha256",
+                "episode_id",
+                "summary",
+                "active_frontier_json",
+                "proposed_entry_ids_json",
+                "dead_end_ids_json",
+            )
+            for fname in immutable_fields:
+                if existing_cp.get(fname) != cp.get(fname):
+                    raise ES.EntryValidationError(
+                        f"fold_checkpoint conflict on {cp['fold_key']!r}: field {fname!r} differs from live store"
+                    )
+            continue
+        insert_folds.append(cp)
+
+    insert_dead_ends: list[dict] = []
+    for de in parsed.get("dead_end", ()):
+        proj = de["project"]
+        proj_roots = effective_project_roots.get(proj)
+        if not proj_roots:
+            raise ES.EntryValidationError(f"unknown project {proj!r} for dead_end {de['dead_end_id']!r}")
+        tkey = (proj, de["task_id"])
+        if tkey in closed_live_tasks and de["status"] not in ("RESOLVED", "ARCHIVED"):
+            raise ES.EntryValidationError(
+                f"import blocked: cannot attach active dead_end {de['dead_end_id']!r} to closed task {tkey!r}"
+            )
+        if de["episode_id"] and incoming_episodes_by_id and de["episode_id"] not in incoming_episodes_by_id:
+            # Allow partial exports without fold_episode lines, but when fold_episodes are present, check consistency if matched
+            pass
+        ep_de = incoming_episodes_by_id.get(de["episode_id"]) if de["episode_id"] else None
+        if ep_de is not None and (ep_de["project"] != proj or ep_de["task_id"] != de["task_id"]):
+            raise ES.EntryValidationError(
+                f"dead_end {de['dead_end_id']!r} project/task disagrees with fold_episode {de['episode_id']!r}"
+            )
+        for anc in json.loads(de["anchors_json"]):
+            if _match_root_prefix(Path(anc["repo_root"]), proj_roots) is None:
+                raise ES.EntryValidationError(
+                    f"dead_end anchor repo_root {anc['repo_root']!r} does not belong to project {proj!r}"
+                )
+        slot = (proj, de["task_id"], de["hypothesis_key"])
+        existing_de = live_de_map.get(de["dead_end_id"]) or live_de_by_slot.get(slot)
+        if existing_de is not None:
+            if (
+                existing_de["dead_end_id"] != de["dead_end_id"]
+                or existing_de["hypothesis"] != de["hypothesis"]
+                or existing_de["failure_evidence"] != de["failure_evidence"]
+                or existing_de["anchors_json"] != de["anchors_json"]
+            ):
+                raise ES.EntryValidationError(
+                    f"dead_end conflict on slot {slot!r}: incoming evidence or anchors differ from live store"
+                )
+            continue
+        insert_dead_ends.append(de)
+
+    insert_episodes: list[dict] = []
+    for ep in parsed.get("fold_episode", ()):
+        if ep["project"] and ep["project"] not in effective_project_roots:
+            raise ES.EntryValidationError(f"unknown project {ep['project']!r} for fold_episode {ep['episode_id']!r}")
+        insert_episodes.append(ep)
 
     # Enforce derived_from origin monotonicity strictly from authoritative post-import state.
     effective_origins: dict[str, str] = {}
@@ -4330,6 +4656,9 @@ def _plan_and_validate_import(
         "insert_anchors": insert_anchors,
         "insert_outcomes": insert_outcomes,
         "insert_tags": insert_tags,
+        "insert_folds": insert_folds,
+        "insert_dead_ends": insert_dead_ends,
+        "insert_episodes": insert_episodes,
         "skipped_rejected": skipped_rejected,
         "skipped_existing": skipped_existing,
     }
@@ -4337,9 +4666,16 @@ def _plan_and_validate_import(
 
 def _collect_live_import_state(
     con: sqlite3.Connection,
-) -> tuple[dict[str, list[str]], dict[str, dict], dict[str, dict]]:
+) -> tuple[
+    dict[str, list[str]],
+    dict[str, dict],
+    dict[str, dict],
+    dict[str, dict],
+    dict[str, dict],
+    set[tuple[str, str]],
+]:
     live_projects = {
-        r["project_id"]: [normalize_path(x) for x in json.loads(r["repo_roots_json"])]
+        r["project_id"]: list(json.loads(r["repo_roots_json"]))
         for r in con.execute("SELECT project_id, repo_roots_json FROM projects").fetchall()
     }
     live_entries = {
@@ -4356,14 +4692,43 @@ def _collect_live_import_state(
         r["id"]: {"final_state": r["final_state"], "origin": r["origin"]}
         for r in con.execute("SELECT id, final_state, origin FROM tombstones").fetchall()
     }
-    return live_projects, live_entries, live_tombstones
+    live_folds: dict[str, dict] = {}
+    closed_tasks: set[tuple[str, str]] = set()
+    if _has_table_ro(con, "fold_checkpoints"):
+        for r in con.execute(
+            "SELECT fold_key, project, task_id, boundary_kind, payload_sha256, episode_id, "
+            "summary, active_frontier_json, proposed_entry_ids_json, dead_end_ids_json, status "
+            "FROM fold_checkpoints"
+        ).fetchall():
+            d = dict(r)
+            live_folds[d["fold_key"]] = d
+            if d["status"] in ("RESOLVED", "ARCHIVED"):
+                closed_tasks.add((d["project"], d["task_id"]))
+    live_dead_ends: dict[str, dict] = {}
+    if _has_table_ro(con, "dead_ends"):
+        for r in con.execute(
+            "SELECT dead_end_id, project, task_id, hypothesis_key, hypothesis, failure_evidence, anchors_json, status "
+            "FROM dead_ends"
+        ).fetchall():
+            d = dict(r)
+            live_dead_ends[d["dead_end_id"]] = d
+            if d["status"] in ("RESOLVED", "ARCHIVED"):
+                closed_tasks.add((d["project"], d["task_id"]))
+    return live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, closed_tasks
 
 
 def _read_live_import_state(
     db: Path,
-) -> tuple[dict[str, list[str]], dict[str, dict], dict[str, dict]]:
+) -> tuple[
+    dict[str, list[str]],
+    dict[str, dict],
+    dict[str, dict],
+    dict[str, dict],
+    dict[str, dict],
+    set[tuple[str, str]],
+]:
     if not db.is_file():
-        return {}, {}, {}
+        return {}, {}, {}, {}, {}, set()
     con = _connect_ro(db)
     try:
         with _ro_snapshot(con):
@@ -4382,8 +4747,16 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
     data_root = Path(root or default_data_root())
     db = db_path(data_root)
 
-    live_projects, live_entries, live_tombstones = _read_live_import_state(db)
-    pre_plan = _plan_and_validate_import(parsed, live_projects, live_entries, live_tombstones)
+    live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, live_closed = _read_live_import_state(db)
+    pre_plan = _plan_and_validate_import(
+        parsed,
+        live_projects,
+        live_entries,
+        live_tombstones,
+        live_folds,
+        live_dead_ends,
+        live_closed,
+    )
 
     if not run:
         return {
@@ -4392,6 +4765,9 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
             "projects_to_insert": len(pre_plan["insert_projects"]),
             "tombstones_to_insert": len(pre_plan["insert_tombstones"]),
             "inserted": len(pre_plan["insert_entries"]),
+            "folds_to_insert": len(pre_plan["insert_folds"]),
+            "dead_ends_to_insert": len(pre_plan["insert_dead_ends"]),
+            "episodes_to_insert": len(pre_plan["insert_episodes"]),
             "skipped_rejected": pre_plan["skipped_rejected"],
             "skipped_existing": pre_plan["skipped_existing"],
         }
@@ -4402,8 +4778,36 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
         try:
             _ensure_schema(con)
             con.execute("BEGIN IMMEDIATE")
-            live_projects, live_entries, live_tombstones = _collect_live_import_state(con)
-            plan = _plan_and_validate_import(parsed, live_projects, live_entries, live_tombstones)
+            live_projects, live_entries, live_tombstones, live_folds, live_dead_ends, live_closed = _collect_live_import_state(con)
+            plan = _plan_and_validate_import(
+                parsed,
+                live_projects,
+                live_entries,
+                live_tombstones,
+                live_folds,
+                live_dead_ends,
+                live_closed,
+            )
+
+            if plan["insert_episodes"]:
+                from lydite import transcripts as TX
+
+                for ep in plan["insert_episodes"]:
+                    TX.store_immutable_episode(
+                        data_root,
+                        episode_id=ep["episode_id"],
+                        project=ep["project"],
+                        task_id=ep["task_id"],
+                        agent=ep["agent"],
+                        session_id=ep["session_id"],
+                        boundary_kind=ep["boundary_kind"],
+                        summary=ep["summary"],
+                        raw_body=ep["raw_body"],
+                        content_sha256=ep["content_sha256"],
+                        created_at=ep["created_at"],
+                        anchor_snapshot_json=ep["anchor_snapshot_json"],
+                        _locked=True,
+                    )
 
             for p in plan["insert_projects"]:
                 con.execute(
@@ -4508,6 +4912,54 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                     "INSERT OR IGNORE INTO entry_tags(entry_id, tag) VALUES (?, ?)",
                     (tg["entry_id"], tg["tag"]),
                 )
+            for cp in plan["insert_folds"]:
+                con.execute(
+                    "INSERT INTO fold_checkpoints("
+                    "fold_key, project, task_id, boundary_kind, payload_sha256, episode_id, "
+                    "agent, session_id, summary, active_frontier_json, proposed_entry_ids_json, "
+                    "dead_end_ids_json, status, created_at, resolved_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        cp["fold_key"],
+                        cp["project"],
+                        cp["task_id"],
+                        cp["boundary_kind"],
+                        cp["payload_sha256"],
+                        cp["episode_id"],
+                        cp["agent"],
+                        cp["session_id"],
+                        cp["summary"],
+                        cp["active_frontier_json"],
+                        cp["proposed_entry_ids_json"],
+                        cp["dead_end_ids_json"],
+                        cp["status"],
+                        cp["created_at"],
+                        cp["resolved_at"],
+                    ),
+                )
+            for de in plan["insert_dead_ends"]:
+                con.execute(
+                    "INSERT INTO dead_ends("
+                    "dead_end_id, project, task_id, hypothesis_key, hypothesis, failure_evidence, "
+                    "episode_id, agent, session_id, origin, status, anchors_json, created_at, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (
+                        de["dead_end_id"],
+                        de["project"],
+                        de["task_id"],
+                        de["hypothesis_key"],
+                        de["hypothesis"],
+                        de["failure_evidence"],
+                        de["episode_id"],
+                        de["agent"],
+                        de["session_id"],
+                        de["origin"],
+                        de["status"],
+                        de["anchors_json"],
+                        de["created_at"],
+                        de["updated_at"],
+                    ),
+                )
             con.execute("COMMIT")
             return {
                 "dry_run": False,
@@ -4515,6 +4967,8 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                 "projects_inserted": len(plan["insert_projects"]),
                 "tombstones_inserted": len(plan["insert_tombstones"]),
                 "inserted": len(plan["insert_entries"]),
+                "folds_inserted": len(plan["insert_folds"]),
+                "dead_ends_inserted": len(plan["insert_dead_ends"]),
                 "skipped_rejected": plan["skipped_rejected"],
                 "skipped_existing": plan["skipped_existing"],
             }
