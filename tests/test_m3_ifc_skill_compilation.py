@@ -903,6 +903,25 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         self.assertNotIn("SHARED_SESSION_UNTRUSTED_TRANSCRIPT", shared_blob)
         l2_hits = transcripts.search_transcripts_ro(self.home, "validate_token", trusted_only=True)
         self.assertNotIn("sess-shared-mixed", [h["session_id"] for h in l2_hits])
+        quarantined_corrob = compilation.max_disjoint_corroborations(
+            [
+                {
+                    "receipt_id": "rcpt_0000000000000001",
+                    "task_id": "t-quar",
+                    "episode_root": "sess-shared-mixed",
+                    "candidate_sha256": "e" * 64,
+                    "grounding_rev": 1,
+                    "workspace_tree_hash": "f" * 64,
+                    "exit_code": 0,
+                    "taint_mask": 0,
+                    "recorded_at": "2026-12-05T00:00:00.000000Z",
+                }
+            ],
+            candidate_sha256="e" * 64,
+            grounding_rev=1,
+            data_root=self.home,
+        )
+        self.assertEqual(quarantined_corrob["count"], 0)
 
         # --- H-03: Late taint arriving AFTER downstream creation + batch GC archiving intermediate node ---
         n_a = store.propose_entry(

@@ -711,15 +711,13 @@ def compute_workspace_tree_hash(repo_dir: Path, anchors: Sequence[dict] = ()) ->
 
 def _load_transcript_witnesses_ro(
     data_root: Path | None,
-) -> tuple[dict[str, tuple[str, str, str]], dict[str, list[tuple[str, str, str]]]]:
-    """Load `(episodes_by_id, sessions_by_id)` from `transcripts.db` for independent episode witness resolution."""
+) -> tuple[dict[str, tuple[str, str, str]], dict[str, list[tuple[str, str, str]]], set[str]]:
+    """Load `(episodes_by_id, sessions_by_id, quarantined_session_ids)` for episode witness resolution."""
     ep_map: dict[str, tuple[str, str, str]] = {}
     sess_map: dict[str, list[tuple[str, str, str]]] = {}
+    quarantined_sids: set[str] = set()
     if data_root is None:
-        return ep_map, sess_map
-    tdb = transcripts.transcripts_db_path(data_root)
-    if not tdb.is_file():
-        return ep_map, sess_map
+        return ep_map, sess_map, quarantined_sids
 
     quarantined_pairs: set[tuple[str, str]] = set()
     edb = store.db_path(data_root)
@@ -738,11 +736,16 @@ def _load_transcript_witnesses_ro(
                             int(sr["tm"] or 0) & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED)
                         ):
                             quarantined_pairs.add((sr["agent"], sr["session"]))
+                            quarantined_sids.add(str(sr["session"]))
         except sqlite3.DatabaseError:
             pass
         finally:
             if econ is not None:
                 econ.close()
+
+    tdb = transcripts.transcripts_db_path(data_root)
+    if not tdb.is_file():
+        return ep_map, sess_map, quarantined_sids
 
     tcon = None
     try:
@@ -763,7 +766,7 @@ def _load_transcript_witnesses_ro(
                 ).fetchall():
                     ag = str(sr["agent"] or "")
                     sid = str(sr["session_id"] or "")
-                    if (ag, sid) in quarantined_pairs:
+                    if (ag, sid) in quarantined_pairs or sid in quarantined_sids:
                         continue
                     sess_map.setdefault(sid, []).append(
                         (ag, str(sr["project"] or ""), str(sr["content_sha256"] or ""))
@@ -773,7 +776,7 @@ def _load_transcript_witnesses_ro(
     finally:
         if tcon is not None:
             tcon.close()
-    return ep_map, sess_map
+    return ep_map, sess_map, quarantined_sids
 
 
 def _hopcroft_karp_matching(
@@ -864,7 +867,7 @@ def max_disjoint_corroborations(
 ) -> dict:
     """Exact iterative Hopcroft-Karp matching over disjoint `(task_id, verified_witness)` attested clean receipts."""
     resolved_root = Path(data_root) if data_root is not None else None
-    ep_witnesses, sess_witnesses = _load_transcript_witnesses_ro(resolved_root)
+    ep_witnesses, sess_witnesses, quarantined_sids = _load_transcript_witnesses_ro(resolved_root)
 
     raw_eligible: list[dict] = []
     for r in receipts:
@@ -881,12 +884,15 @@ def max_disjoint_corroborations(
 
     raw_eligible.sort(key=lambda r: (r.get("recorded_at") or "", r.get("receipt_id") or ""))
 
-    # Bind each episode_root to an independent content-addressed witness (preventing static fake-label spoofing).
+    # Bind each episode_root to an independent content-addressed witness (preventing static fake-label spoofing
+    # and excluding receipts whose episode_root belongs to a quarantined external session).
     ep_bound_witness: dict[str, str] = {}
     eligible: list[tuple[dict, str]] = []
     for r in raw_eligible:
         t_id = str(r["task_id"])
         e_id = str(r["episode_root"])
+        if e_id in quarantined_sids:
+            continue
         proj = str(r.get("project") or "")
         w_key: str | None = None
         if e_id in ep_witnesses:
