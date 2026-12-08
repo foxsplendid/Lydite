@@ -305,6 +305,12 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         self.assertEqual(loaded_graft["origin"], "tool_verified")
         self.assertIn("EXTERNAL_UNTRUSTED", loaded_graft["ifc_taint_labels"])
 
+        graft_bundle = self.base / "graft_depends_roundtrip.jsonl"
+        store.export_store(self.home, out_path=graft_bundle)
+        graft_rt_home = self.base / "graft_rt_home"
+        store.import_store(graft_rt_home, graft_bundle, run=True)
+        self.assertTrue(compilation.evaluate_entry_ifc(graft_rt_home, graft_proc["id"])["has_external_taint"])
+
         for idx in range(5):
             store.record_outcome(self.home, graft_proc["id"], "helped", session=f"clean-sess-{idx}")
 

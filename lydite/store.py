@@ -1840,6 +1840,11 @@ def _propose_validated_tx(
             )
         lineage_taint, _ = _compute_lineage_taint_ro(con, eid)
         eff_taint = own_intrinsic | lineage_taint
+        if has_ent_itm and eff_taint != own_intrinsic:
+            con.execute(
+                "UPDATE entries SET intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
+                (eff_taint, eid),
+            )
         if resolved_anchors:
             _insert_anchor_revision_tx(
                 con,
@@ -1965,6 +1970,11 @@ def _propose_validated_tx(
             )
         lineage_taint, _ = _compute_lineage_taint_ro(con, eid)
         eff_taint = own_intrinsic | lineage_taint
+        if has_ent_itm and eff_taint != own_intrinsic:
+            con.execute(
+                "UPDATE entries SET intrinsic_taint_mask = (intrinsic_taint_mask | ?) WHERE id = ?",
+                (eff_taint, eid),
+            )
         if resolved_anchors:
             _insert_anchor_revision_tx(
                 con,
@@ -4292,7 +4302,9 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                 "FROM entries ORDER BY id ASC"
             ).fetchall():
                 ed = dict(r)
-                ed["intrinsic_taint_mask"] = int(ed.get("intrinsic_taint_mask") or 0) | taint_for_origin(ed["origin"])
+                ed["intrinsic_taint_mask"] = int(
+                    _intrinsic_node_ifc_ro(con, ed["id"])["intrinsic_taint_mask"]
+                )
                 records.append({"type": "entry", **ed})
 
             if _has_column_ro(con, "entry_sources", "taint_mask"):
