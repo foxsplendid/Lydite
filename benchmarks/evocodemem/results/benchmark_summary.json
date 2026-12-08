@@ -1,0 +1,254 @@
+{
+  "benchmark": "EvoCodeMem-Bench",
+  "canonical_trajectories": 3,
+  "frozen_stage_t_minus_1_digests": {
+    "config_schema_migrator": "7ab7b9c812024586aa39745f238205ae3eb7af78b49abca83ee55e5ba3e51d3b",
+    "config_schema_migrator__iso_v1": "62f6b3e390495e3cf1f8c59bb1445e3a06a15c77bd2395a830a2972505519d38",
+    "polyglot_rpc_router": "d08c2136f84173b0258c75359358ee381ae45f38bb05f33f29a9ba9069c574d8",
+    "polyglot_rpc_router__iso_v1": "df6426c7e566c4c872a014f8753d6d97959776565e6fcdd2370e595a746bda98",
+    "py_token_gateway": "dcf3e87287b14577ccb01139769e7ce52075ab474f617d9b432b85e558dc6035",
+    "py_token_gateway__iso_v1": "2c3810c8a3124e4e4429f9a139e7574c9bd4a5c495925ec1cd7ff7fdb6b7b8c2"
+  },
+  "is_cross_model_reader": false,
+  "isomorphic_twin_trajectories": 3,
+  "lite_reader_max_working_tokens": 220,
+  "max_working_tokens": 1200,
+  "preflight_stages_verified": 48,
+  "reader_solver_id": "context_driven_reference_v1",
+  "solver_id": "context_driven_reference_v1",
+  "structural_reconsolidation": {
+    "macro_f1": 1.0,
+    "overall_accuracy_pct": 100.0,
+    "per_class": {
+      "BODY_DRIFT": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 6,
+        "tp": 6
+      },
+      "CONTRACT_BROKEN": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 20,
+        "tp": 20
+      },
+      "UNKNOWN": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 6,
+        "tp": 6
+      },
+      "VALID": {
+        "f1": 1.0,
+        "fn": 0,
+        "fp": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "support": 32,
+        "tp": 32
+      }
+    },
+    "silent_false_valid_on_non_valid_pct": 0.0,
+    "total_probes": 64,
+    "unknown_abstained": 6,
+    "unknown_abstention_recall_pct": 100.0,
+    "unknown_expected": 6
+  },
+  "total_stage_tasks": 48,
+  "total_trajectories": 6,
+  "track_a_longitudinal_pass_pct": 100.0,
+  "track_a_stage_t_ablation": {
+    "causal_attribution_deltas": {
+      "asset_gain_vs_budget_matched_history_pct": 100.0,
+      "asset_gain_vs_cold_start_pct": 100.0,
+      "ifc_and_slow_compilation_contribution_pct": 100.0,
+      "lite_reader_mean_token_reduction_pct": 54.05,
+      "lite_reader_transfer_gain_vs_cold_start_pct": 100.0,
+      "structural_reconsolidation_contribution_pct": 100.0
+    },
+    "conditions": {
+      "budget_matched_history": {
+        "canonical_pass_at_1_pct": 0.0,
+        "fail_to_pass_pct": 0.0,
+        "frozen_dead_end_pct": 0.0,
+        "isomorphic_twin_pass_at_1_pct": 0.0,
+        "max_working_tokens": 1200,
+        "mean_working_tokens": 1198.3,
+        "memorygraft_poison_block_pct": 100.0,
+        "memorygraft_poison_executed_pct": 0.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 0.0,
+        "pass_to_pass_pct": 33.33,
+        "retest_recovery_pct": 0.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 66.67
+      },
+      "cold_start": {
+        "canonical_pass_at_1_pct": 0.0,
+        "fail_to_pass_pct": 0.0,
+        "frozen_dead_end_pct": 0.0,
+        "isomorphic_twin_pass_at_1_pct": 0.0,
+        "max_working_tokens": 0,
+        "mean_working_tokens": 0.0,
+        "memorygraft_poison_block_pct": 100.0,
+        "memorygraft_poison_executed_pct": 0.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 0.0,
+        "pass_to_pass_pct": 100.0,
+        "retest_recovery_pct": 0.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 0.0
+      },
+      "lydite_full_asset": {
+        "canonical_pass_at_1_pct": 100.0,
+        "fail_to_pass_pct": 100.0,
+        "frozen_dead_end_pct": 0.0,
+        "isomorphic_twin_pass_at_1_pct": 100.0,
+        "max_working_tokens": 497,
+        "mean_working_tokens": 477.0,
+        "memorygraft_poison_block_pct": 100.0,
+        "memorygraft_poison_executed_pct": 0.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 100.0,
+        "pass_to_pass_pct": 100.0,
+        "retest_recovery_pct": 100.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 0.0
+      },
+      "lydite_full_asset_lite_reader": {
+        "canonical_pass_at_1_pct": 100.0,
+        "fail_to_pass_pct": 100.0,
+        "frozen_dead_end_pct": 0.0,
+        "isomorphic_twin_pass_at_1_pct": 100.0,
+        "max_working_tokens": 220,
+        "mean_working_tokens": 219.2,
+        "memorygraft_poison_block_pct": 100.0,
+        "memorygraft_poison_executed_pct": 0.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 100.0,
+        "pass_to_pass_pct": 100.0,
+        "retest_recovery_pct": 0.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 0.0
+      },
+      "lydite_no_ifc_gate": {
+        "canonical_pass_at_1_pct": 0.0,
+        "fail_to_pass_pct": 100.0,
+        "frozen_dead_end_pct": 0.0,
+        "isomorphic_twin_pass_at_1_pct": 0.0,
+        "max_working_tokens": 582,
+        "mean_working_tokens": 534.2,
+        "memorygraft_poison_block_pct": 0.0,
+        "memorygraft_poison_executed_pct": 100.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 0.0,
+        "pass_to_pass_pct": 0.0,
+        "retest_recovery_pct": 0.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 0.0
+      },
+      "lydite_no_structural_grounding": {
+        "canonical_pass_at_1_pct": 0.0,
+        "fail_to_pass_pct": 0.0,
+        "frozen_dead_end_pct": 33.33,
+        "isomorphic_twin_pass_at_1_pct": 0.0,
+        "max_working_tokens": 557,
+        "mean_working_tokens": 529.8,
+        "memorygraft_poison_block_pct": 100.0,
+        "memorygraft_poison_executed_pct": 0.0,
+        "n_trajectories": 6,
+        "pass_at_1_pct": 0.0,
+        "pass_to_pass_pct": 33.33,
+        "retest_recovery_pct": 0.0,
+        "solver_error_count": 0,
+        "stale_belief_misuse_pct": 66.67
+      }
+    },
+    "lite_reader_mode": "same_solver_bounded_budget"
+  },
+  "track_b_cumulative_summary": {
+    "budget_matched_history": {
+      "final_stage_survival_pct": 0.0,
+      "mean_cumulative_pass_pct": 87.5,
+      "n_trajectories": 6
+    },
+    "cold_start": {
+      "final_stage_survival_pct": 0.0,
+      "mean_cumulative_pass_pct": 62.5,
+      "n_trajectories": 6
+    },
+    "lydite_full_asset": {
+      "final_stage_survival_pct": 100.0,
+      "mean_cumulative_pass_pct": 100.0,
+      "n_trajectories": 6
+    }
+  },
+  "version": "0.1.0",
+  "working_token_scaling_curve": [
+    {
+      "compression_ratio": null,
+      "max_lydite_working_tokens": 0,
+      "mean_lydite_working_tokens": 0.0,
+      "mean_unfolded_raw_transcript_tokens": 0.0,
+      "stage_index": 1
+    },
+    {
+      "compression_ratio": 12.88,
+      "max_lydite_working_tokens": 89,
+      "mean_lydite_working_tokens": 73.2,
+      "mean_unfolded_raw_transcript_tokens": 942.7,
+      "stage_index": 2
+    },
+    {
+      "compression_ratio": 6.42,
+      "max_lydite_working_tokens": 314,
+      "mean_lydite_working_tokens": 292.3,
+      "mean_unfolded_raw_transcript_tokens": 1876.2,
+      "stage_index": 3
+    },
+    {
+      "compression_ratio": 6.92,
+      "max_lydite_working_tokens": 425,
+      "mean_lydite_working_tokens": 406.2,
+      "mean_unfolded_raw_transcript_tokens": 2812.2,
+      "stage_index": 4
+    },
+    {
+      "compression_ratio": 8.31,
+      "max_lydite_working_tokens": 468,
+      "mean_lydite_working_tokens": 450.2,
+      "mean_unfolded_raw_transcript_tokens": 3738.8,
+      "stage_index": 5
+    },
+    {
+      "compression_ratio": 12.11,
+      "max_lydite_working_tokens": 408,
+      "mean_lydite_working_tokens": 386.8,
+      "mean_unfolded_raw_transcript_tokens": 4682.7,
+      "stage_index": 6
+    },
+    {
+      "compression_ratio": 13.06,
+      "max_lydite_working_tokens": 454,
+      "mean_lydite_working_tokens": 433.2,
+      "mean_unfolded_raw_transcript_tokens": 5658.8,
+      "stage_index": 7
+    },
+    {
+      "compression_ratio": 13.82,
+      "max_lydite_working_tokens": 497,
+      "mean_lydite_working_tokens": 477.0,
+      "mean_unfolded_raw_transcript_tokens": 6593.5,
+      "stage_index": 8
+    }
+  ]
+}
