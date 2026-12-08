@@ -83,6 +83,12 @@ _ENTRY_ITEM_INPUT_SCHEMA = {
                     "repo_root": {"type": "string"},
                     "rel_path": {"type": "string"},
                     "anchor_kind": {"type": "string", "enum": list(ES.ANCHOR_KINDS)},
+                    "selector": {
+                        "oneOf": [
+                            {"type": "string"},
+                            {"type": "array", "items": {"type": "string"}},
+                        ],
+                    },
                     "commit_sha": {"type": "string"},
                 },
                 "required": ["rel_path"],
@@ -208,6 +214,10 @@ TOOLS = [
                 "retrieval_confidence": {"type": "object", "additionalProperties": True},
                 "temporal_summary": {"type": "object", "additionalProperties": True},
                 "inventory": {"type": "object", "additionalProperties": True},
+                "reconsolidation_cues": {
+                    "type": "array",
+                    "items": {"type": "object", "additionalProperties": True},
+                },
             },
             "required": ["count", "entries", "transcript_count", "transcripts"],
         },
@@ -479,6 +489,8 @@ class MCPServer:
 
         root = self._root()
         intent_info = store.classify_query_intent(query)
+        want_recon = as_of is None and (states is None or ("confirmed" in states and "stale" not in states))
+        recon_bag: dict | None = {} if want_recon else None
         entries = store.search_entries(
             root,
             query,
@@ -497,8 +509,11 @@ class MCPServer:
             event_after=event_after,
             event_before=event_before,
             sort_by=sort_by,
+            recon_out=recon_bag,
         )
         conf = store.assess_retrieval_confidence(query, entries)
+        recon_cues: list[dict] = (recon_bag or {}).get("cues") or []
+        suppressed_sessions: set[str] = (recon_bag or {}).get("suppressed_sessions") or set()
         auto_tx_ok = (
             conf["should_fallback"]
             and as_of is None
@@ -531,6 +546,8 @@ class MCPServer:
             if want_tx
             else []
         )
+        if include_transcripts == "auto" and suppressed_sessions and t_hits:
+            t_hits = [th for th in t_hits if th.get("session_id") not in suppressed_sessions]
         out: dict = {
             "count": len(entries),
             "entries": entries,
@@ -539,6 +556,8 @@ class MCPServer:
             "query_intent": intent_info["intent"],
             "retrieval_confidence": conf,
         }
+        if recon_cues:
+            out["reconsolidation_cues"] = recon_cues
         if intent_info["is_temporal"] or sort_by in ("event_time_asc", "event_time_desc"):
             out["temporal_summary"] = store.build_temporal_summary(
                 entries,

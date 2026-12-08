@@ -19,7 +19,7 @@
   ],
   "properties": {
     "schema_version": {
-      "const": "entry/1.0"
+      "const": "entry/1.1"
     },
     "id": {
       "type": "string",
@@ -119,11 +119,27 @@
         "type": "object",
         "required": ["rel_path", "anchor_kind"],
         "properties": {
+          "grounding_rev": { "type": "integer", "minimum": 1 },
           "repo_root": { "type": "string" },
           "rel_path": { "type": "string", "minLength": 1 },
-          "anchor_kind": { "type": "string", "enum": ["file_blob", "path_exists"] },
+          "anchor_kind": {
+            "type": "string",
+            "enum": ["file_blob", "path_exists", "symbol_ast", "config_key", "symbol_sig"]
+          },
+          "selector": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "selector_json": { "type": "string" },
           "anchor_hash": { "type": "string" },
-          "commit_sha": { "type": "string" }
+          "commit_sha": { "type": "string" },
+          "analyzer_id": { "type": "string" },
+          "analyzer_version": { "type": "string" },
+          "file_sha256": { "type": "string" },
+          "sig_hash": { "type": "string" },
+          "body_hash": { "type": "string" },
+          "signature_json": { "type": "string" },
+          "evidence_ref": { "type": "string" }
         }
       }
     },

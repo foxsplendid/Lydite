@@ -1,14 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Tri-axis grounded invalidation engine: bi-temporal, pure-Python anchors, and dependency cascade (P2.1)."""
+"""Tri-axis grounded invalidation & 4-valued structural reconsolidation engine (P2.1 + M1)."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sqlite3
 import unicodedata
 from collections import deque
 from pathlib import Path, PurePosixPath
 
+from lydite import anchors as ANC
 from lydite import entry_schema as ES
 from lydite import store
 
@@ -20,16 +22,19 @@ def _chunks(items: list[str], size: int = _SQLITE_IN_CHUNK):
         yield items[i : i + size]
 
 
-def verify_anchor(anchor: dict, registered_roots: list[str]) -> tuple[str, str]:
-    """Verify one `entry_anchors` record safely without following symlinks or spawning `git`."""
+def _resolve_safe_anchor_target(
+    anchor: dict,
+    registered_roots: list[str],
+) -> tuple[str, str, Path | None]:
+    """Validate repo membership, symlink/reparse boundaries, and traversal safety before touching bytes."""
     try:
         clean_rel = ES.validate_rel_path(anchor.get("rel_path"))
     except ES.EntryValidationError:
-        return "anchor_changed", "invalid_rel_path"
+        return "anchor_changed", "invalid_rel_path", None
 
     kind = anchor.get("anchor_kind")
     if kind not in ES.ANCHOR_KINDS:
-        return "anchor_changed", "invalid_anchor_kind"
+        return "anchor_changed", "invalid_anchor_kind", None
 
     raw_repo = str(anchor.get("repo_root") or "").strip()
     if (
@@ -41,44 +46,44 @@ def verify_anchor(anchor: dict, registered_roots: list[str]) -> tuple[str, str]:
         or any(unicodedata.category(c) in ("Cc", "Cf") for c in raw_repo)
         or store._is_unc_or_traversal_path(raw_repo)
     ):
-        return "anchor_changed", "invalid_repo_root"
+        return "anchor_changed", "invalid_repo_root", None
 
     cand_repo = Path(raw_repo)
     if not cand_repo.is_absolute():
-        return "anchor_changed", "invalid_repo_root"
+        return "anchor_changed", "invalid_repo_root", None
 
     matched = store._match_root_prefix(cand_repo, registered_roots)
     if matched is None:
-        return "anchor_changed", "unregistered_repo_root"
+        return "anchor_changed", "unregistered_repo_root", None
     matched_base, rem_parts = matched
 
     if store._is_reparse_or_symlink(matched_base):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
     if not matched_base.exists():
-        return "anchor_missing", "missing"
+        return "anchor_missing", "missing", None
     if not matched_base.is_dir():
-        return "anchor_changed", "unregistered_repo_root"
+        return "anchor_changed", "unregistered_repo_root", None
 
     sub_cur = matched_base
     for part in rem_parts:
         sub_cur = sub_cur / part
         if store._is_reparse_or_symlink(sub_cur):
-            return "anchor_changed", "symlink_or_escape"
+            return "anchor_changed", "symlink_or_escape", None
         if not sub_cur.exists():
-            return "anchor_missing", "missing"
+            return "anchor_missing", "missing", None
 
     if store._is_reparse_or_symlink(cand_repo):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
     if not cand_repo.exists():
-        return "anchor_missing", "missing"
+        return "anchor_missing", "missing", None
 
     try:
         repo_path = cand_repo.resolve(strict=True)
     except OSError:
-        return "anchor_missing", "missing"
+        return "anchor_missing", "missing", None
 
     if not repo_path.is_dir() or store._is_reparse_or_symlink(repo_path):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
 
     norm_resolved = store.normalize_path(repo_path)
     if not any(
@@ -95,7 +100,7 @@ def verify_anchor(anchor: dict, registered_roots: list[str]) -> tuple[str, str]:
         )
         for r in registered_roots
     ):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
 
     cur = cand_repo
     resolved_cur = repo_path
@@ -103,34 +108,92 @@ def verify_anchor(anchor: dict, registered_roots: list[str]) -> tuple[str, str]:
         cur = cur / part
         resolved_cur = resolved_cur / part
         if store._is_reparse_or_symlink(cur) or store._is_reparse_or_symlink(resolved_cur):
-            return "anchor_changed", "symlink_or_escape"
+            return "anchor_changed", "symlink_or_escape", None
         if not cur.exists():
-            return "anchor_missing", "missing"
+            return "anchor_missing", "missing", None
 
     try:
         target = cur.resolve(strict=True)
         target.relative_to(repo_path)
     except (OSError, ValueError):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
 
     if store._is_reparse_or_symlink(target):
-        return "anchor_changed", "symlink_or_escape"
+        return "anchor_changed", "symlink_or_escape", None
 
+    return "ok", "", target
+
+
+def verify_anchor_detailed(
+    anchor: dict,
+    registered_roots: list[str],
+    *,
+    cache: ANC.VerificationCache | None = None,
+) -> dict:
+    """Verify one `entry_anchors` record and return a 4-valued structured verdict (`VALID`/`BODY_DRIFT`/`CONTRACT_BROKEN`/`UNKNOWN`)."""
+    path_status, path_reason, target = _resolve_safe_anchor_target(anchor, registered_roots)
+    if path_status != "ok" or target is None:
+        return {
+            "verdict": "CONTRACT_BROKEN",
+            "status": path_status,
+            "reason": path_reason,
+            "delta": {},
+        }
+
+    kind = anchor.get("anchor_kind")
     if kind == "path_exists":
-        return "ok", ""
+        return {
+            "verdict": "VALID",
+            "status": "ok",
+            "reason": "",
+            "delta": {},
+        }
 
     if not target.is_file():
-        return "anchor_changed", "not_regular_file"
+        return {
+            "verdict": "CONTRACT_BROKEN",
+            "status": "anchor_changed",
+            "reason": "not_regular_file",
+            "delta": {},
+        }
 
-    try:
-        actual_hash = store.compute_anchor_hash(target, "file_blob")
-    except OSError:
-        return "anchor_changed", "unreadable"
-    if actual_hash is None:
-        return "anchor_missing", "missing"
-    if actual_hash != anchor.get("anchor_hash", ""):
-        return "anchor_changed", "hash_mismatch"
-    return "ok", ""
+    eff_cache = cache if cache is not None else ANC.VerificationCache()
+    if kind == "file_blob":
+        st, actual_hash, live_fsha = eff_cache.hash_file_blob(target)
+        if st != "ok":
+            return {
+                "verdict": "CONTRACT_BROKEN",
+                "status": "anchor_changed",
+                "reason": "unreadable",
+                "delta": {},
+            }
+        rec_fsha = anchor.get("file_sha256") or ""
+        if actual_hash != anchor.get("anchor_hash", "") or (rec_fsha and rec_fsha != live_fsha):
+            return {
+                "verdict": "CONTRACT_BROKEN",
+                "status": "anchor_changed",
+                "reason": "hash_mismatch",
+                "delta": {},
+            }
+        return {
+            "verdict": "VALID",
+            "status": "ok",
+            "reason": "",
+            "delta": {},
+        }
+
+    return ANC.compare_structural_anchor(anchor, target, cache=eff_cache)
+
+
+def verify_anchor(
+    anchor: dict,
+    registered_roots: list[str],
+    *,
+    cache: ANC.VerificationCache | None = None,
+) -> tuple[str, str]:
+    """Verify one `entry_anchors` record safely without following symlinks or spawning `git`."""
+    res = verify_anchor_detailed(anchor, registered_roots, cache=cache)
+    return res["status"], res["reason"]
 
 
 def cascade_dependents_tx(con: sqlite3.Connection, seed_ids: list[str]) -> list[str]:
@@ -158,33 +221,121 @@ def cascade_dependents_tx(con: sqlite3.Connection, seed_ids: list[str]) -> list[
                     (cid,),
                 )
                 cascaded.append(cid)
-                if cid not in processed:
-                    queue.append(cid)
+            if cid not in processed:
+                queue.append(cid)
     return cascaded
 
 
-def _first_anchor_drift(anchors: list[dict], project_roots: dict[str, list[str]], project: str) -> str | None:
+def _evaluate_entry_anchors(
+    anchors: list[dict],
+    project_roots: dict[str, list[str]],
+    project: str,
+    *,
+    cache: ANC.VerificationCache | None = None,
+) -> tuple[str | None, str | None, list[dict]]:
+    """Evaluate all latest-revision anchors (conjunction semantics).
+
+    Returns `(persistent_drift_reason, live_withhold_reason, non_valid_diagnostics)`.
+    """
     if not anchors:
-        return None
+        return None, None, []
     roots = project_roots.get(project, [])
+    eff_cache = cache if cache is not None else ANC.VerificationCache()
+    persistent_reason: str | None = None
+    withhold_reason: str | None = None
+    diags: list[dict] = []
     for anc in anchors:
-        status, _ = verify_anchor(anc, roots)
-        if status != "ok":
-            return status
-    return None
+        det = verify_anchor_detailed(anc, roots, cache=eff_cache)
+        if det["verdict"] == "VALID":
+            continue
+        sel = anc.get("selector")
+        if sel is None:
+            try:
+                sel = ANC.decode_selector_json(anc.get("selector_json") or "[]")
+            except ValueError:
+                sel = []
+        diags.append(
+            {
+                "grounding_rev": int(anc.get("grounding_rev") or 1),
+                "rel_path": anc.get("rel_path") or "",
+                "anchor_kind": anc.get("anchor_kind") or "",
+                "selector": sel,
+                "verdict": det["verdict"],
+                "status": det["status"],
+                "reason": det["reason"],
+                "delta": det.get("delta") or {},
+            }
+        )
+        if det["status"] in ("anchor_missing", "anchor_changed"):
+            if persistent_reason is None:
+                persistent_reason = det["status"]
+        elif det["status"] == "anchor_unknown":
+            if withhold_reason is None:
+                withhold_reason = "anchor_unknown"
+    return persistent_reason, withhold_reason, diags
+
+
+def _first_anchor_drift(
+    anchors: list[dict],
+    project_roots: dict[str, list[str]],
+    project: str,
+    *,
+    cache: ANC.VerificationCache | None = None,
+) -> str | None:
+    """Return the first non-VALID anchor status (including `anchor_unknown` for strict confirm/auto-verify)."""
+    pers, withh, _ = _evaluate_entry_anchors(anchors, project_roots, project, cache=cache)
+    return pers or withh
 
 
 def _fetch_anchors_by_entry(con: sqlite3.Connection, entry_ids: list[str]) -> dict[str, list[dict]]:
-    out: dict[str, list[dict]] = {}
+    """Fetch only the active `grounding_rev` anchor set per entry (compatible with v2.0 & v2.1 DBs)."""
+    if not entry_ids:
+        return {}
+    has_v21 = store._has_column_ro(con, "entry_anchors", "grounding_rev")
+    has_active_rev_col = store._has_column_ro(con, "entries", "active_grounding_rev")
+    active_rev_by_entry: dict[str, int] = {}
+    raw_by_entry: dict[str, list[dict]] = {}
     for batch in _chunks(entry_ids):
         ph = ", ".join("?" for _ in batch)
-        for arow in con.execute(
-            f"SELECT entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at "
-            f"FROM entry_anchors WHERE entry_id IN ({ph}) ORDER BY repo_root ASC, rel_path ASC",
-            batch,
-        ).fetchall():
-            out.setdefault(arow["entry_id"], []).append(dict(arow))
-    return out
+        if has_active_rev_col:
+            for erow in con.execute(
+                f"SELECT id, active_grounding_rev FROM entries WHERE id IN ({ph})",
+                batch,
+            ).fetchall():
+                active_rev_by_entry[erow["id"]] = int(erow["active_grounding_rev"] or 0)
+        if has_v21:
+            rows = con.execute(
+                f"SELECT entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+                f"anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+                f"file_sha256, sig_hash, body_hash, signature_json, evidence_ref "
+                f"FROM entry_anchors WHERE entry_id IN ({ph}) "
+                f"ORDER BY grounding_rev ASC, repo_root ASC, rel_path ASC, anchor_kind ASC, selector_json ASC",
+                batch,
+            ).fetchall()
+        else:
+            rows = con.execute(
+                f"SELECT entry_id, 1 AS grounding_rev, repo_root, rel_path, anchor_kind, '[]' AS selector_json, "
+                f"anchor_hash, commit_sha, verified_at, '' AS analyzer_id, '' AS analyzer_version, "
+                f"'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, '' AS evidence_ref "
+                f"FROM entry_anchors WHERE entry_id IN ({ph}) ORDER BY repo_root ASC, rel_path ASC",
+                batch,
+            ).fetchall()
+        for arow in rows:
+            norm = store._normalize_anchor_row_dict(dict(arow))
+            raw_by_entry.setdefault(arow["entry_id"], []).append(norm)
+
+    latest_by_entry: dict[str, list[dict]] = {}
+    for eid, alist in raw_by_entry.items():
+        if has_active_rev_col and eid in active_rev_by_entry:
+            target_rev = active_rev_by_entry[eid]
+            if target_rev <= 0:
+                latest_by_entry[eid] = []
+            else:
+                latest_by_entry[eid] = [a for a in alist if a["grounding_rev"] == target_rev]
+        else:
+            max_rev = max(a["grounding_rev"] for a in alist)
+            latest_by_entry[eid] = [a for a in alist if a["grounding_rev"] == max_rev]
+    return latest_by_entry
 
 
 def evaluate_active_entries_ro(
@@ -193,9 +344,17 @@ def evaluate_active_entries_ro(
     project: str | None = None,
     include_global_preferences: bool = False,
     now: str | None = None,
+    for_persistence: bool = False,
 ) -> dict:
-    """Lock-free tri-axis check over active `confirmed` entries (caller holds `_ro_snapshot`)."""
+    """Lock-free tri-axis check over active `confirmed` entries (caller holds `_ro_snapshot`).
+
+    When `for_persistence=False` (default live read in `briefing`/`search`/`recall`/`export-skill`),
+    entries with future `valid_from > now`, `UNKNOWN` structural anchors, or missing/unverified
+    `depends_on` targets are withheld from `valid_ids` (`suppressed`) without being scheduled
+    for permanent `stale` overwrite in `drifted`.
+    """
     now_ts = ES.normalize_utc(now) if now else ES.now_utc()
+    cache = ANC.VerificationCache()
     project_roots: dict[str, list[str]] = {
         r["project_id"]: json.loads(r["repo_roots_json"])
         for r in con.execute("SELECT project_id, repo_roots_json FROM projects").fetchall()
@@ -229,16 +388,28 @@ def evaluate_active_entries_ro(
         ent["anchors"] = anchors_by_entry.get(ent["id"], [])
 
     drifted: dict[str, str] = {}
+    withheld: dict[str, str] = {}
+    diagnostics: dict[str, list[dict]] = {}
+
     for ent in entries:
         eid = ent["id"]
         if ent["valid_until"] is not None and ent["valid_until"] < now_ts:
             drifted[eid] = "expired"
             continue
-        adrift = _first_anchor_drift(ent["anchors"], project_roots, ent["project"])
-        if adrift is not None:
-            drifted[eid] = adrift
+        if not for_persistence and ent.get("valid_from") and ent["valid_from"] > now_ts:
+            withheld[eid] = "not_yet_valid"
+        pers_drift, live_withhold, diags = _evaluate_entry_anchors(
+            ent["anchors"], project_roots, ent["project"], cache=cache
+        )
+        if diags:
+            diagnostics[eid] = diags
+        if pers_drift is not None:
+            drifted[eid] = pers_drift
+            withheld.pop(eid, None)
+        elif live_withhold is not None and not for_persistence:
+            withheld.setdefault(eid, live_withhold)
 
-    # Axis 3: evaluate transitive depends_on cascade cleanly without leaking draft->rejected paths.
+    # Axis 3: evaluate transitive depends_on cascade cleanly without leaking draft->rejected paths into stale persistence.
     edge_rows = con.execute(
         "SELECT from_id, to_id FROM entry_links WHERE rel_type = 'depends_on' ORDER BY from_id ASC, to_id ASC"
     ).fetchall()
@@ -249,6 +420,7 @@ def evaluate_active_entries_ro(
         candidate_dep_targets.add(er["to_id"])
 
     seed_broken: set[str] = set(drifted.keys())
+    seed_withheld: set[str] = set(withheld.keys())
     dep_target_list = sorted(candidate_dep_targets)
     if dep_target_list:
         extra_confirmed: list[dict] = []
@@ -256,7 +428,7 @@ def evaluate_active_entries_ro(
         for batch in _chunks(dep_target_list):
             ph_dep = ", ".join("?" for _ in batch)
             for dr in con.execute(
-                f"SELECT id, project, state, valid_until FROM entries WHERE id IN ({ph_dep})",
+                f"SELECT id, project, state, valid_from, valid_until, recorded_at FROM entries WHERE id IN ({ph_dep})",
                 batch,
             ).fetchall():
                 did = dr["id"]
@@ -267,15 +439,27 @@ def evaluate_active_entries_ro(
                     seed_broken.add(did)
                 elif dr["state"] == "confirmed" and did not in scoped_by_id:
                     extra_confirmed.append(dict(dr))
+                elif not for_persistence and dr["state"] != "confirmed":
+                    seed_withheld.add(did)
 
         missing_from_entries = [did for did in dep_target_list if did not in seen_in_entries]
+        seen_in_tombs: set[str] = set()
         for batch in _chunks(missing_from_entries):
             ph_tomb = ", ".join("?" for _ in batch)
             for tr in con.execute(
-                f"SELECT id FROM tombstones WHERE id IN ({ph_tomb}) AND final_state IN ('stale', 'superseded')",
+                f"SELECT id, final_state FROM tombstones WHERE id IN ({ph_tomb})",
                 batch,
             ).fetchall():
-                seed_broken.add(tr["id"])
+                seen_in_tombs.add(tr["id"])
+                if tr["final_state"] in ("stale", "superseded"):
+                    seed_broken.add(tr["id"])
+                elif not for_persistence:
+                    seed_withheld.add(tr["id"])
+
+        if not for_persistence:
+            for did in missing_from_entries:
+                if did not in seen_in_tombs:
+                    seed_withheld.add(did)
 
         if extra_confirmed:
             extra_ids = [x["id"] for x in extra_confirmed]
@@ -284,8 +468,16 @@ def evaluate_active_entries_ro(
                 xid = ext["id"]
                 if ext["valid_until"] is not None and ext["valid_until"] < now_ts:
                     seed_broken.add(xid)
-                elif _first_anchor_drift(extra_anchors.get(xid, []), project_roots, ext["project"]) is not None:
+                    continue
+                if not for_persistence and ext.get("valid_from") and ext["valid_from"] > now_ts:
+                    seed_withheld.add(xid)
+                p_dr, l_wh, _ = _evaluate_entry_anchors(
+                    extra_anchors.get(xid, []), project_roots, ext["project"], cache=cache
+                )
+                if p_dr is not None:
                     seed_broken.add(xid)
+                elif l_wh is not None and not for_persistence:
+                    seed_withheld.add(xid)
 
     bfs: deque[str] = deque(sorted(seed_broken))
     visited: set[str] = set()
@@ -298,6 +490,7 @@ def evaluate_active_entries_ro(
             if child_id in scoped_by_id:
                 if child_id not in drifted:
                     drifted[child_id] = "dependency_stale"
+                    withheld.pop(child_id, None)
                 if child_id not in visited:
                     bfs.append(child_id)
             else:
@@ -305,11 +498,34 @@ def evaluate_active_entries_ro(
                 if row is not None and row["state"] == "confirmed" and child_id not in visited:
                     bfs.append(child_id)
 
-    valid_ids = {e["id"] for e in entries if e["id"] not in drifted}
+    if not for_persistence and seed_withheld:
+        w_bfs: deque[str] = deque(sorted(seed_withheld - set(drifted.keys())))
+        w_vis: set[str] = set()
+        while w_bfs:
+            parent_id = w_bfs.popleft()
+            if parent_id in w_vis:
+                continue
+            w_vis.add(parent_id)
+            for child_id in reverse_deps.get(parent_id, ()):
+                if child_id in scoped_by_id:
+                    if child_id not in drifted and child_id not in withheld:
+                        withheld[child_id] = "dependency_unverified"
+                    if child_id not in w_vis:
+                        w_bfs.append(child_id)
+                else:
+                    row = con.execute("SELECT state FROM entries WHERE id = ?", (child_id,)).fetchone()
+                    if row is not None and row["state"] == "confirmed" and child_id not in w_vis:
+                        w_bfs.append(child_id)
+
+    suppressed: dict[str, str] = {**withheld, **drifted}
+    valid_ids = {e["id"] for e in entries if e["id"] not in suppressed}
     return {
         "now": now_ts,
         "valid_ids": valid_ids,
         "drifted": drifted,
+        "withheld": withheld,
+        "suppressed": suppressed,
+        "diagnostics": diagnostics,
         "entries": entries,
     }
 
@@ -357,13 +573,14 @@ def scan_and_mark_stale_tx(
     project: str | None = None,
     now_ts: str | None = None,
 ) -> dict:
-    """Persist tri-axis `stale` marks inside an active writer transaction."""
+    """Persist tri-axis `stale` marks inside an active writer transaction (`UNKNOWN` stays pending check)."""
     eff_now = ES.normalize_utc(now_ts) if now_ts else ES.now_utc()
     eval_res = evaluate_active_entries_ro(
         con,
         project=project,
         include_global_preferences=(project is None),
         now=eff_now,
+        for_persistence=True,
     )
     drifted_ids = list(eval_res["drifted"].keys())
     for eid, reason in eval_res["drifted"].items():
@@ -423,6 +640,7 @@ def scan_and_mark_stale(
                     project=project,
                     include_global_preferences=(project is None),
                     now=now_ts,
+                    for_persistence=True,
                 )
         finally:
             con.close()

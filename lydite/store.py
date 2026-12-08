@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS entries (
     used_count INTEGER NOT NULL DEFAULT 0,
     helped_count INTEGER NOT NULL DEFAULT 0,
     failed_count INTEGER NOT NULL DEFAULT 0,
-    last_used_at TEXT
+    last_used_at TEXT,
+    active_grounding_rev INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_entries_project_state ON entries(project, state);
 CREATE INDEX IF NOT EXISTS idx_entries_state_kind ON entries(state, kind);
@@ -90,14 +91,24 @@ CREATE TABLE IF NOT EXISTS entry_links (
 CREATE INDEX IF NOT EXISTS idx_entry_links_to ON entry_links(to_id, rel_type);
 CREATE TABLE IF NOT EXISTS entry_anchors (
     entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+    grounding_rev INTEGER NOT NULL DEFAULT 1,
     repo_root TEXT NOT NULL,
     rel_path TEXT NOT NULL,
     anchor_kind TEXT NOT NULL,
+    selector_json TEXT NOT NULL DEFAULT '[]',
     anchor_hash TEXT NOT NULL DEFAULT '',
     commit_sha TEXT NOT NULL DEFAULT '',
     verified_at TEXT NOT NULL,
-    PRIMARY KEY (entry_id, repo_root, rel_path)
+    analyzer_id TEXT NOT NULL DEFAULT '',
+    analyzer_version TEXT NOT NULL DEFAULT '',
+    file_sha256 TEXT NOT NULL DEFAULT '',
+    sig_hash TEXT NOT NULL DEFAULT '',
+    body_hash TEXT NOT NULL DEFAULT '',
+    signature_json TEXT NOT NULL DEFAULT '',
+    evidence_ref TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json)
 );
+CREATE INDEX IF NOT EXISTS idx_entry_anchors_entry_rev ON entry_anchors(entry_id, grounding_rev DESC);
 CREATE TABLE IF NOT EXISTS tombstones (
     id TEXT PRIMARY KEY,
     kind TEXT NOT NULL,
@@ -323,6 +334,59 @@ def _ro_snapshot(con: sqlite3.Connection):
                 pass
 
 
+def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
+    """Idempotently migrate v0.1.0 `entry_anchors` and `entries.active_grounding_rev` to v2.1 inside a transaction."""
+    cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
+    if cols and not ("grounding_rev" in cols and "selector_json" in cols and "file_sha256" in cols):
+        con.execute(
+            """
+            CREATE TABLE entry_anchors_v21 (
+                entry_id TEXT NOT NULL REFERENCES entries(id) ON DELETE CASCADE,
+                grounding_rev INTEGER NOT NULL DEFAULT 1,
+                repo_root TEXT NOT NULL,
+                rel_path TEXT NOT NULL,
+                anchor_kind TEXT NOT NULL,
+                selector_json TEXT NOT NULL DEFAULT '[]',
+                anchor_hash TEXT NOT NULL DEFAULT '',
+                commit_sha TEXT NOT NULL DEFAULT '',
+                verified_at TEXT NOT NULL,
+                analyzer_id TEXT NOT NULL DEFAULT '',
+                analyzer_version TEXT NOT NULL DEFAULT '',
+                file_sha256 TEXT NOT NULL DEFAULT '',
+                sig_hash TEXT NOT NULL DEFAULT '',
+                body_hash TEXT NOT NULL DEFAULT '',
+                signature_json TEXT NOT NULL DEFAULT '',
+                evidence_ref TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json)
+            )
+            """
+        )
+        con.execute(
+            """
+            INSERT INTO entry_anchors_v21(
+                entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json,
+                anchor_hash, commit_sha, verified_at
+            )
+            SELECT
+                entry_id, 1, repo_root, rel_path, anchor_kind, '[]',
+                anchor_hash, commit_sha, verified_at
+            FROM entry_anchors
+            """
+        )
+        con.execute("DROP TABLE entry_anchors")
+        con.execute("ALTER TABLE entry_anchors_v21 RENAME TO entry_anchors")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_entry_anchors_entry_rev ON entry_anchors(entry_id, grounding_rev DESC)")
+
+    entry_cols = {r[1] for r in con.execute("PRAGMA table_info(entries)").fetchall()}
+    if entry_cols and "active_grounding_rev" not in entry_cols:
+        con.execute("ALTER TABLE entries ADD COLUMN active_grounding_rev INTEGER NOT NULL DEFAULT 0")
+        con.execute(
+            "UPDATE entries SET active_grounding_rev = COALESCE("
+            "(SELECT MAX(grounding_rev) FROM entry_anchors WHERE entry_anchors.entry_id = entries.id), 0)"
+        )
+    con.execute("INSERT OR REPLACE INTO meta(k, v) VALUES ('schema_version', ?)", (ES.SCHEMA_VERSION,))
+
+
 def _ensure_schema(con: sqlite3.Connection) -> None:
     has_fts = (
         con.execute(
@@ -331,6 +395,25 @@ def _ensure_schema(con: sqlite3.Connection) -> None:
         is not None
     )
     if has_fts:
+        anc_cols = {r[1] for r in con.execute("PRAGMA table_info(entry_anchors)").fetchall()}
+        entry_cols = {r[1] for r in con.execute("PRAGMA table_info(entries)").fetchall()}
+        if (
+            "grounding_rev" in anc_cols
+            and "selector_json" in anc_cols
+            and "file_sha256" in anc_cols
+            and "active_grounding_rev" in entry_cols
+        ):
+            return
+        con.execute("BEGIN IMMEDIATE")
+        try:
+            _migrate_entry_anchors_v21_tx(con)
+            con.execute("COMMIT")
+        except Exception:
+            try:
+                con.execute("ROLLBACK")
+            except sqlite3.DatabaseError:
+                pass
+            raise
         return
 
     con.execute("BEGIN IMMEDIATE")
@@ -565,20 +648,74 @@ def _resolve_and_hash_anchor(con: sqlite3.Connection, project: str, anchor: dict
 
     if not cur.exists():
         raise ES.EntryValidationError(f"anchor target does not exist: {rel_posix!r}")
-    if anchor["anchor_kind"] == "file_blob" and not cur.is_file():
-        raise ES.EntryValidationError(f"file_blob anchor must point to a regular file: {rel_posix!r}")
+    kind = anchor["anchor_kind"]
+    from lydite import anchors as ANC
 
-    digest = compute_anchor_hash(cur, anchor["anchor_kind"])
-    if digest is None:
-        raise ES.EntryValidationError(f"anchor target cannot be read: {rel_posix!r}")
+    sel_tuple, selector_json = ANC.normalize_selector(
+        anchor.get("selector") if "selector" in anchor else ANC.decode_selector_json(anchor.get("selector_json")),
+        anchor_kind=kind,
+    )
+    if kind in ("file_blob", *ES.STRUCTURAL_ANCHOR_KINDS) and not cur.is_file():
+        raise ES.EntryValidationError(f"{kind} anchor must point to a regular file: {rel_posix!r}")
+
+    if kind in ES.STRUCTURAL_ANCHOR_KINDS:
+        snap = ANC.extract_live_structural_snapshot(cur, rel_posix, kind, sel_tuple)
+        if snap.status == "missing":
+            raise ES.EntryValidationError(
+                f"structural anchor target not found ({snap.reason}): {rel_posix}#{ANC.format_selector_display(sel_tuple)}"
+            )
+        if snap.status != "ok":
+            raise ES.EntryValidationError(
+                f"structural anchor cannot be uniquely resolved ({snap.reason}): "
+                f"{rel_posix}#{ANC.format_selector_display(sel_tuple)}"
+            )
+        digest = hashlib.sha1(f"{snap.sig_hash}:{snap.body_hash}".encode("ascii")).hexdigest()
+        return {
+            "repo_root": repo_path.as_posix(),
+            "rel_path": rel_posix,
+            "anchor_kind": kind,
+            "selector": list(sel_tuple),
+            "selector_json": selector_json,
+            "anchor_hash": digest,
+            "commit_sha": anchor.get("commit_sha") or "",
+            "verified_at": ES.now_utc(),
+            "analyzer_id": snap.analyzer_id,
+            "analyzer_version": snap.analyzer_version,
+            "file_sha256": snap.file_sha256,
+            "sig_hash": snap.sig_hash,
+            "body_hash": snap.body_hash,
+            "signature_json": snap.signature_json,
+            "evidence_ref": anchor.get("evidence_ref") or "",
+        }
+
+    if kind == "file_blob":
+        if not cur.is_file():
+            raise ES.EntryValidationError(f"anchor target cannot be read: {rel_posix!r}")
+        st, digest, file_sha = ANC.hash_file_blob_stream(cur)
+        if st != "ok":
+            raise ES.EntryValidationError(f"anchor target cannot be read: {rel_posix!r}")
+    else:
+        digest = compute_anchor_hash(cur, kind)
+        if digest is None:
+            raise ES.EntryValidationError(f"anchor target cannot be read: {rel_posix!r}")
+        file_sha = ""
 
     return {
         "repo_root": repo_path.as_posix(),
         "rel_path": rel_posix,
-        "anchor_kind": anchor["anchor_kind"],
+        "anchor_kind": kind,
+        "selector": [],
+        "selector_json": "[]",
         "anchor_hash": digest,
         "commit_sha": anchor.get("commit_sha") or "",
         "verified_at": ES.now_utc(),
+        "analyzer_id": "",
+        "analyzer_version": "",
+        "file_sha256": file_sha,
+        "sig_hash": "",
+        "body_hash": "",
+        "signature_json": "",
+        "evidence_ref": anchor.get("evidence_ref") or "",
     }
 
 
@@ -835,6 +972,171 @@ def _clean_source_session(session: object, default: str = "") -> str:
     return cleaned
 
 
+_SQLITE_MAX_INT64 = 9_223_372_036_854_775_807
+
+
+def _clean_evidence_ref(raw_ref: object) -> str:
+    if raw_ref is None:
+        return ""
+    if not isinstance(raw_ref, str):
+        raise ES.EntryValidationError("evidence_ref must be a string")
+    cleaned = redact.redact(raw_ref).replace("\x00", "").replace("\r", " ").replace("\n", " ").replace("\t", " ")
+    cleaned = "".join(ch for ch in cleaned if unicodedata.category(ch) not in ("Cc", "Cf")).strip()
+    return cleaned[:200]
+
+
+def _dedup_resolved_anchors(resolved_anchors: list[dict]) -> list[dict]:
+    seen: set[tuple[str, str, str, str]] = set()
+    for anc in resolved_anchors:
+        pk = (
+            normalize_path(anc["repo_root"]),
+            anc["rel_path"].casefold(),
+            anc["anchor_kind"],
+            anc.get("selector_json") or "[]",
+        )
+        if pk in seen:
+            raise ES.EntryValidationError(
+                f"duplicate resolved anchor target in proposal: {anc['rel_path']!r} ({anc['anchor_kind']} {pk[3]})"
+            )
+        seen.add(pk)
+    return resolved_anchors
+
+
+def _current_max_grounding_rev_tx(con: sqlite3.Connection, entry_id: str) -> int:
+    row = con.execute(
+        "SELECT COALESCE(MAX(grounding_rev), 0) AS max_rev FROM entry_anchors WHERE entry_id = ?",
+        (entry_id,),
+    ).fetchone()
+    max_anc = int(row["max_rev"] if row is not None else 0)
+    cur_active = 0
+    if _has_column_ro(con, "entries", "active_grounding_rev"):
+        erow = con.execute(
+            "SELECT active_grounding_rev FROM entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        if erow is not None:
+            cur_active = int(erow["active_grounding_rev"] or 0)
+    return max(max_anc, cur_active)
+
+
+def _next_grounding_rev_tx(con: sqlite3.Connection, entry_id: str) -> int:
+    return _current_max_grounding_rev_tx(con, entry_id) + 1
+
+
+def _insert_anchor_revision_tx(
+    con: sqlite3.Connection,
+    entry_id: str,
+    resolved_anchors: list[dict],
+    *,
+    grounding_rev: int = 1,
+    verified_at: str | None = None,
+    evidence_ref: str | None = None,
+) -> None:
+    if grounding_rev < 1 or grounding_rev > _SQLITE_MAX_INT64:
+        raise ES.EntryValidationError(f"grounding_rev out of range: {grounding_rev}")
+    _dedup_resolved_anchors(resolved_anchors)
+    for anc in resolved_anchors:
+        eff_ts = verified_at if verified_at is not None else anc["verified_at"]
+        raw_ref = evidence_ref if evidence_ref is not None else (anc.get("evidence_ref") or "")
+        eff_ref = _clean_evidence_ref(raw_ref)
+        con.execute(
+            "INSERT INTO entry_anchors("
+            "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+            "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+            "file_sha256, sig_hash, body_hash, signature_json, evidence_ref"
+            ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                entry_id,
+                int(grounding_rev),
+                anc["repo_root"],
+                anc["rel_path"],
+                anc["anchor_kind"],
+                anc.get("selector_json") or "[]",
+                anc["anchor_hash"],
+                anc["commit_sha"],
+                eff_ts,
+                anc.get("analyzer_id") or "",
+                anc.get("analyzer_version") or "",
+                anc.get("file_sha256") or "",
+                anc.get("sig_hash") or "",
+                anc.get("body_hash") or "",
+                anc.get("signature_json") or "",
+                eff_ref,
+            ),
+        )
+    if _has_column_ro(con, "entries", "active_grounding_rev"):
+        con.execute(
+            "UPDATE entries SET active_grounding_rev = ? WHERE id = ?",
+            (int(grounding_rev), entry_id),
+        )
+
+
+def _normalize_anchor_row_dict(raw_row: dict) -> dict:
+    from lydite import anchors as ANC
+
+    sel_json = raw_row.get("selector_json") or "[]"
+    try:
+        sel = ANC.decode_selector_json(sel_json)
+    except ValueError:
+        sel = []
+    return {
+        "grounding_rev": int(raw_row.get("grounding_rev") or 1),
+        "repo_root": raw_row["repo_root"],
+        "rel_path": raw_row["rel_path"],
+        "anchor_kind": raw_row["anchor_kind"],
+        "selector": sel,
+        "selector_json": sel_json,
+        "anchor_hash": raw_row.get("anchor_hash") or "",
+        "commit_sha": raw_row.get("commit_sha") or "",
+        "verified_at": raw_row["verified_at"],
+        "analyzer_id": raw_row.get("analyzer_id") or "",
+        "analyzer_version": raw_row.get("analyzer_version") or "",
+        "file_sha256": raw_row.get("file_sha256") or "",
+        "sig_hash": raw_row.get("sig_hash") or "",
+        "body_hash": raw_row.get("body_hash") or "",
+        "signature_json": raw_row.get("signature_json") or "",
+        "evidence_ref": raw_row.get("evidence_ref") or "",
+    }
+
+
+def _fetch_entry_anchors_ro(con: sqlite3.Connection, entry_id: str) -> tuple[list[dict], list[dict], int]:
+    """Return `(latest_anchors, all_history_anchors, active_grounding_rev)` on both v2.0 and v2.1 DBs."""
+    if _has_column_ro(con, "entry_anchors", "grounding_rev"):
+        rows = con.execute(
+            "SELECT grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+            "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+            "file_sha256, sig_hash, body_hash, signature_json, evidence_ref "
+            "FROM entry_anchors WHERE entry_id = ? "
+            "ORDER BY grounding_rev ASC, repo_root ASC, rel_path ASC, anchor_kind ASC, selector_json ASC",
+            (entry_id,),
+        ).fetchall()
+    else:
+        rows = con.execute(
+            "SELECT 1 AS grounding_rev, repo_root, rel_path, anchor_kind, '[]' AS selector_json, "
+            "anchor_hash, commit_sha, verified_at, '' AS analyzer_id, '' AS analyzer_version, "
+            "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, '' AS evidence_ref "
+            "FROM entry_anchors WHERE entry_id = ? ORDER BY repo_root ASC, rel_path ASC",
+            (entry_id,),
+        ).fetchall()
+    all_ancs = [_normalize_anchor_row_dict(dict(r)) for r in rows]
+    if _has_column_ro(con, "entries", "active_grounding_rev"):
+        erow = con.execute(
+            "SELECT active_grounding_rev FROM entries WHERE id = ?",
+            (entry_id,),
+        ).fetchone()
+        if erow is not None:
+            active_rev = int(erow["active_grounding_rev"] or 0)
+            if active_rev <= 0:
+                return [], all_ancs, 0
+            latest = [a for a in all_ancs if a["grounding_rev"] == active_rev]
+            return latest, all_ancs, active_rev
+    if not all_ancs:
+        return [], [], 0
+    max_rev = max(a["grounding_rev"] for a in all_ancs)
+    latest = [a for a in all_ancs if a["grounding_rev"] == max_rev]
+    return latest, all_ancs, max_rev
+
+
 def _propose_validated_tx(
     con: sqlite3.Connection,
     entry: dict,
@@ -892,7 +1194,9 @@ def _propose_validated_tx(
         }
 
     if existing is None:
-        resolved_anchors = [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        resolved_anchors = _dedup_resolved_anchors(
+            [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        )
         if tomb is not None and tomb["final_state"] != "rejected":
             con.execute(
                 "DELETE FROM tombstones WHERE id = ? AND final_state != 'rejected'",
@@ -929,21 +1233,8 @@ def _propose_validated_tx(
                 "INSERT OR IGNORE INTO entry_tags(entry_id, tag) VALUES (?, ?)",
                 (eid, tg),
             )
-        for anc in resolved_anchors:
-            con.execute(
-                "INSERT OR REPLACE INTO entry_anchors("
-                "entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    eid,
-                    anc["repo_root"],
-                    anc["rel_path"],
-                    anc["anchor_kind"],
-                    anc["anchor_hash"],
-                    anc["commit_sha"],
-                    anc["verified_at"],
-                ),
-            )
+        if resolved_anchors:
+            _insert_anchor_revision_tx(con, eid, resolved_anchors, grounding_rev=1)
         status = "created"
     elif existing["state"] == "draft":
         # Keep existing draft anchors and non-derived links untouched; allow adding
@@ -966,7 +1257,9 @@ def _propose_validated_tx(
     elif existing["state"] == "superseded":
         # superseded -> reopen cleanly as draft; reset execution outcome counters
         # alongside review/stale state so re-drafted entries match draft export invariants.
-        resolved_anchors = [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        resolved_anchors = _dedup_resolved_anchors(
+            [_resolve_and_hash_anchor(con, entry["project"], a) for a in entry["anchors"]]
+        )
         con.execute(
             "UPDATE entries SET state = 'draft', why = ?, origin = ?, valid_from = ?, "
             "valid_until = ?, recorded_at = ?, event_time = ?, superseded_at = NULL, reviewed_at = '', "
@@ -988,7 +1281,8 @@ def _propose_validated_tx(
             (eid,),
         )
         con.execute("DELETE FROM entry_tags WHERE entry_id = ?", (eid,))
-        con.execute("DELETE FROM entry_anchors WHERE entry_id = ?", (eid,))
+        prev_max = _current_max_grounding_rev_tx(con, eid)
+        next_rev = prev_max + 1
         for lk in effective_links:
             con.execute(
                 "INSERT OR IGNORE INTO entry_links(from_id, to_id, rel_type, created_at) "
@@ -1000,21 +1294,17 @@ def _propose_validated_tx(
                 "INSERT OR IGNORE INTO entry_tags(entry_id, tag) VALUES (?, ?)",
                 (eid, tg),
             )
-        for anc in resolved_anchors:
-            con.execute(
-                "INSERT OR REPLACE INTO entry_anchors("
-                "entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                (
-                    eid,
-                    anc["repo_root"],
-                    anc["rel_path"],
-                    anc["anchor_kind"],
-                    anc["anchor_hash"],
-                    anc["commit_sha"],
-                    anc["verified_at"],
-                ),
+        if resolved_anchors:
+            _insert_anchor_revision_tx(
+                con,
+                eid,
+                resolved_anchors,
+                grounding_rev=next_rev,
+                evidence_ref="reopened_draft",
             )
+        elif prev_max > 0:
+            # Preserve append-only historical revisions in entry_anchors; advance active_grounding_rev to an empty revision.
+            con.execute("UPDATE entries SET active_grounding_rev = ? WHERE id = ?", (next_rev, eid))
         if ES.ORIGIN_RANK[clamped_origin] < ES.ORIGIN_RANK[existing["origin"]]:
             _cascade_clamp_descendants(con, eid, ES.ORIGIN_RANK[clamped_origin])
         status = "reopened_draft"
@@ -1522,14 +1812,10 @@ def _row_to_entry(con: sqlite3.Connection, row: sqlite3.Row) -> dict:
             (d["id"], d["id"]),
         ).fetchall()
     ]
-    d["anchors"] = [
-        dict(r)
-        for r in con.execute(
-            "SELECT repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at "
-            "FROM entry_anchors WHERE entry_id = ? ORDER BY repo_root ASC, rel_path ASC",
-            (d["id"],),
-        ).fetchall()
-    ]
+    latest_ancs, history_ancs, active_rev = _fetch_entry_anchors_ro(con, d["id"])
+    d["anchors"] = latest_ancs
+    d["grounding_rev"] = active_rev
+    d["anchor_history"] = history_ancs
     if _has_table_ro(con, "entry_tags"):
         d["tags"] = [
             r["tag"]
@@ -2186,6 +2472,101 @@ def _expand_1hop_neighbors_ro(
     return [*head, *hop_take, *backfill[: eff_limit - used_slots]]
 
 
+def _compute_reconsolidation_in_snapshot_ro(
+    con: sqlite3.Connection,
+    query: str,
+    *,
+    eval_res: dict,
+    kinds: list[str] | tuple[str, ...] | None = None,
+    origins: list[str] | tuple[str, ...] | None = None,
+    project: str | None = None,
+    event_after: str | None = None,
+    event_before: str | None = None,
+    has_ev_col: bool = True,
+    limit: int = 5,
+) -> tuple[list[dict], set[str]]:
+    from lydite import invalidation
+
+    suppressed: dict[str, str] = eval_res["suppressed"]
+    diagnostics: dict[str, list[dict]] = eval_res["diagnostics"]
+
+    # 1. Full-scope session suppression across ALL live-suppressed confirmed entries AND persisted stale entries
+    # (independent of cue display `limit` or query lexical ranking truncation).
+    if project is not None:
+        stale_rows = con.execute(
+            "SELECT id FROM entries WHERE state = 'stale' AND project = ?",
+            (project,),
+        ).fetchall()
+    else:
+        stale_rows = con.execute("SELECT id FROM entries WHERE state = 'stale'").fetchall()
+    all_suppressed_ids = sorted(set(suppressed.keys()) | {r["id"] for r in stale_rows})
+    suppressed_sessions: set[str] = set()
+    for batch in invalidation._chunks(all_suppressed_ids):
+        ph_s = ", ".join("?" for _ in batch)
+        for sr in con.execute(
+            f"SELECT DISTINCT session FROM entry_sources WHERE entry_id IN ({ph_s}) AND session != ''",
+            batch,
+        ).fetchall():
+            suppressed_sessions.add(sr["session"])
+
+    # 2. Filtered, leak-free reconsolidation cues matching caller's `kinds`/`origins`/event-time filters
+    q = (query or "").replace("\x00", "").strip()
+    cue_eligible = {eid: reason for eid, reason in suppressed.items() if reason != "not_yet_valid"}
+    if not q or not cue_eligible:
+        return [], suppressed_sessions
+
+    cue_where_sql, cue_where_params = _build_filter_sql(
+        kinds=kinds,
+        states=["confirmed"],
+        origins=origins,
+        project=project,
+        as_of=None,
+        now=None,
+        event_after=event_after,
+        event_before=event_before,
+        has_event_time_col=has_ev_col,
+        alias="e",
+    )
+    cand_rows, _ = _collect_lexical_rows_ro(
+        con,
+        q,
+        where_sql=cue_where_sql,
+        where_params=cue_where_params,
+        drifted_confirmed=set(),
+        includes_non_active=False,
+        target_limit=max(len(cue_eligible) + limit * 4, 32),
+        force_or_fallback=True,
+        has_event_time_col=has_ev_col,
+    )
+    matched_suppressed = [r for r in cand_rows if r["id"] in cue_eligible][: max(1, int(limit))]
+    cues: list[dict] = []
+    for r in matched_suppressed:
+        eid = r["id"]
+        safe_diags = [
+            {
+                "grounding_rev": d["grounding_rev"],
+                "rel_path": d["rel_path"],
+                "anchor_kind": d["anchor_kind"],
+                "selector": d["selector"],
+                "verdict": d["verdict"],
+                "status": d["status"],
+                "reason": d["reason"],
+                "delta": d["delta"],
+            }
+            for d in diagnostics.get(eid, [])
+        ]
+        cues.append(
+            {
+                "entry_id": eid,
+                "kind": r["kind"],
+                "name": r["name"],
+                "status": cue_eligible[eid],
+                "anchor_diagnostics": safe_diags,
+            }
+        )
+    return cues, suppressed_sessions
+
+
 def search_entries(
     root: Path | str,
     query: str = "",
@@ -2208,6 +2589,7 @@ def search_entries(
     event_after: str | None = None,
     event_before: str | None = None,
     sort_by: str = "relevance",
+    recon_out: dict | None = None,
 ) -> list[dict]:
     """Read-only search over `entries` (FTS5 trigram + RRF vector hybrid + 1-hop links/tags + intent/temporal routing)."""
     if isinstance(expand_hops, bool) or not isinstance(expand_hops, int) or expand_hops not in (0, 1):
@@ -2277,7 +2659,22 @@ def search_entries(
                     include_global_preferences=(project is None),
                     now=now,
                 )
-                drifted_confirmed = set(eval_res["drifted"].keys())
+                drifted_confirmed = set(eval_res["suppressed"].keys())
+                if recon_out is not None:
+                    cues, sup_sess = _compute_reconsolidation_in_snapshot_ro(
+                        con,
+                        q,
+                        eval_res=eval_res,
+                        kinds=kinds,
+                        origins=origins,
+                        project=project,
+                        event_after=event_after,
+                        event_before=event_before,
+                        has_ev_col=has_ev_col,
+                        limit=5,
+                    )
+                    recon_out["cues"] = cues
+                    recon_out["suppressed_sessions"] = sup_sess
 
             want_vectors = False
             if q and as_of is None and use_vectors is not False:
@@ -2476,6 +2873,54 @@ def search_entries(
                     ent["evidence"] = ev_list
                     attached_ev_count += 1
     return results
+
+
+def collect_reconsolidation_cues_ro(
+    root: Path | str,
+    query: str,
+    *,
+    kinds: list[str] | tuple[str, ...] | None = None,
+    origins: list[str] | tuple[str, ...] | None = None,
+    project: str | None = None,
+    now: str | None = None,
+    event_after: str | None = None,
+    event_before: str | None = None,
+    limit: int = 5,
+) -> tuple[list[dict], set[str]]:
+    """Return bounded structural reconsolidation diagnostics and suppressed/stale session IDs."""
+    db = db_path(root)
+    if not db.is_file():
+        return [], set()
+    con = None
+    try:
+        con = _connect_ro(db)
+        with _ro_snapshot(con):
+            from lydite import invalidation
+
+            has_ev_col = _has_column_ro(con, "entries", "event_time")
+            eval_res = invalidation.evaluate_active_entries_ro(
+                con,
+                project=project,
+                include_global_preferences=(project is None),
+                now=now,
+            )
+            return _compute_reconsolidation_in_snapshot_ro(
+                con,
+                query,
+                eval_res=eval_res,
+                kinds=kinds,
+                origins=origins,
+                project=project,
+                event_after=event_after,
+                event_before=event_before,
+                has_ev_col=has_ev_col,
+                limit=limit,
+            )
+    except sqlite3.DatabaseError:
+        return [], set()
+    finally:
+        if con is not None:
+            con.close()
 
 
 def assess_retrieval_confidence(
@@ -2983,10 +3428,12 @@ def store_status(root: Path | str | None = None) -> dict:
     }
 
 
-_EXPORT_FORMAT = "lydite-export/1.0"
+_EXPORT_FORMAT = "lydite-export/1.1"
+_SUPPORTED_EXPORT_FORMATS = ("lydite-export/1.0", "lydite-export/1.1")
 _VALID_OUTCOMES = frozenset({"used", "helped", "failed"})
 _VALID_TOMBSTONE_FINAL_STATES = frozenset({"rejected", "superseded", "stale"})
 _ANCHOR_HASH_RE = re.compile(r"^[0-9a-f]{40}$")
+_SHA256_HEX_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def _check_clean_imported_str(
@@ -3078,11 +3525,24 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                 records.append({"type": "tombstone", **dict(r)})
 
             has_ev_col = _has_column_ro(con, "entries", "event_time")
+            has_arev_col = _has_column_ro(con, "entries", "active_grounding_rev")
             ev_sel = "event_time, " if has_ev_col else "'' AS event_time, "
+            if has_arev_col:
+                arev_sel = ", active_grounding_rev"
+            elif _has_column_ro(con, "entry_anchors", "grounding_rev"):
+                arev_sel = (
+                    ", COALESCE((SELECT MAX(ea.grounding_rev) FROM entry_anchors ea WHERE ea.entry_id = entries.id), 0) "
+                    "AS active_grounding_rev"
+                )
+            else:
+                arev_sel = (
+                    ", CASE WHEN EXISTS(SELECT 1 FROM entry_anchors ea WHERE ea.entry_id = entries.id) "
+                    "THEN 1 ELSE 0 END AS active_grounding_rev"
+                )
             for r in con.execute(
                 "SELECT id, kind, name, text, why, project, state, origin, valid_from, valid_until, "
                 f"recorded_at, {ev_sel}superseded_at, reviewed_at, reviewed_by, stale_reason, payload_json, "
-                "used_count, helped_count, failed_count, last_used_at "
+                f"used_count, helped_count, failed_count, last_used_at{arev_sel} "
                 "FROM entries ORDER BY id ASC"
             ).fetchall():
                 records.append({"type": "entry", **dict(r)})
@@ -3100,10 +3560,23 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
             ).fetchall():
                 records.append({"type": "entry_link", **dict(r)})
 
-            for r in con.execute(
-                "SELECT entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at "
-                "FROM entry_anchors ORDER BY entry_id ASC, repo_root ASC, rel_path ASC"
-            ).fetchall():
+            if _has_column_ro(con, "entry_anchors", "grounding_rev"):
+                anc_rows = con.execute(
+                    "SELECT entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+                    "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+                    "file_sha256, sig_hash, body_hash, signature_json, evidence_ref "
+                    "FROM entry_anchors "
+                    "ORDER BY entry_id ASC, grounding_rev ASC, repo_root ASC, rel_path ASC, "
+                    "anchor_kind ASC, selector_json ASC"
+                ).fetchall()
+            else:
+                anc_rows = con.execute(
+                    "SELECT entry_id, 1 AS grounding_rev, repo_root, rel_path, anchor_kind, '[]' AS selector_json, "
+                    "anchor_hash, commit_sha, verified_at, '' AS analyzer_id, '' AS analyzer_version, "
+                    "'' AS file_sha256, '' AS sig_hash, '' AS body_hash, '' AS signature_json, '' AS evidence_ref "
+                    "FROM entry_anchors ORDER BY entry_id ASC, repo_root ASC, rel_path ASC"
+                ).fetchall()
+            for r in anc_rows:
                 records.append({"type": "entry_anchor", **dict(r)})
 
             for r in con.execute(
@@ -3191,7 +3664,10 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
         if rtype == "meta":
             if saw_meta or line_no != 1:
                 raise ES.EntryValidationError("meta header must appear once as the first record")
-            if rec.get("format") != _EXPORT_FORMAT or rec.get("schema_version") != ES.SCHEMA_VERSION:
+            if (
+                rec.get("format") not in _SUPPORTED_EXPORT_FORMATS
+                or rec.get("schema_version") not in ES.SUPPORTED_SCHEMA_VERSIONS
+            ):
                 raise ES.EntryValidationError(
                     f"unsupported export format/schema: {rec.get('format')!r} / {rec.get('schema_version')!r}"
                 )
@@ -3400,6 +3876,16 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 if not reviewed_at or not reviewed_by or stale_reason or superseded_at is not None:
                     raise ES.EntryValidationError(f"inconsistent rejected metadata for {eid}")
 
+            raw_active_rev = rec.get("active_grounding_rev")
+            if raw_active_rev is not None:
+                if (
+                    isinstance(raw_active_rev, bool)
+                    or not isinstance(raw_active_rev, int)
+                    or raw_active_rev < 0
+                    or raw_active_rev > _SQLITE_MAX_INT64
+                ):
+                    raise ES.EntryValidationError(f"invalid entry.active_grounding_rev: {raw_active_rev!r}")
+
             parsed["entry"].append(
                 {
                     "id": eid,
@@ -3423,6 +3909,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "helped_count": counters["helped_count"],
                     "failed_count": counters["failed_count"],
                     "last_used_at": last_used_at,
+                    "active_grounding_rev": raw_active_rev,
                 }
             )
         elif rtype == "entry_source":
@@ -3488,13 +3975,36 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 }
             )
         elif rtype == "entry_anchor":
+            from lydite import anchors as ANC
+
             eid = rec.get("entry_id")
             if not isinstance(eid, str) or not ES._ENTRY_ID_RE.match(eid):
                 raise ES.EntryValidationError(f"invalid entry_anchor.entry_id: {eid!r}")
+            raw_rev = rec.get("grounding_rev", 1)
+            if (
+                isinstance(raw_rev, bool)
+                or not isinstance(raw_rev, int)
+                or raw_rev < 1
+                or raw_rev > _SQLITE_MAX_INT64
+            ):
+                raise ES.EntryValidationError(f"invalid entry_anchor.grounding_rev: {raw_rev!r}")
             kind = rec.get("anchor_kind")
             if kind not in ES.ANCHOR_KINDS:
                 raise ES.EntryValidationError(f"invalid entry_anchor.anchor_kind: {kind!r}")
             rel_path = ES.validate_rel_path(rec.get("rel_path"))
+            raw_sel_json = rec.get("selector_json", "[]")
+            _check_clean_imported_str(
+                raw_sel_json, field="entry_anchor.selector_json", allow_newlines=False, allow_tabs=False
+            )
+            try:
+                decoded_sel = json.loads(raw_sel_json)
+            except json.JSONDecodeError as exc:
+                raise ES.EntryValidationError("invalid entry_anchor.selector_json") from exc
+            if not isinstance(decoded_sel, list):
+                raise ES.EntryValidationError("entry_anchor.selector_json must encode a JSON array")
+            _, norm_sel_json = ANC.normalize_selector(decoded_sel, anchor_kind=kind)
+            if raw_sel_json != norm_sel_json:
+                raise ES.EntryValidationError(f"non-canonical entry_anchor.selector_json: {raw_sel_json!r}")
             repo_root = _check_clean_imported_str(
                 rec.get("repo_root", ""),
                 field="entry_anchor.repo_root",
@@ -3513,20 +4023,95 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                 allow_newlines=False,
                 allow_tabs=False,
             )
-            if kind == "file_blob":
+            analyzer_id = _check_clean_imported_str(
+                rec.get("analyzer_id", ""),
+                field="entry_anchor.analyzer_id",
+                allow_newlines=False,
+                allow_tabs=False,
+            ).strip()
+            analyzer_version = _check_clean_imported_str(
+                rec.get("analyzer_version", ""),
+                field="entry_anchor.analyzer_version",
+                allow_newlines=False,
+                allow_tabs=False,
+            ).strip()
+            file_sha256 = _check_clean_imported_str(
+                rec.get("file_sha256", ""),
+                field="entry_anchor.file_sha256",
+                allow_newlines=False,
+                allow_tabs=False,
+            )
+            sig_hash = _check_clean_imported_str(
+                rec.get("sig_hash", ""),
+                field="entry_anchor.sig_hash",
+                allow_newlines=False,
+                allow_tabs=False,
+            )
+            body_hash = _check_clean_imported_str(
+                rec.get("body_hash", ""),
+                field="entry_anchor.body_hash",
+                allow_newlines=False,
+                allow_tabs=False,
+            )
+            signature_json = _check_clean_imported_str(
+                rec.get("signature_json", ""),
+                field="entry_anchor.signature_json",
+                redact_check=True,
+                allow_newlines=False,
+                allow_tabs=False,
+            )
+            evidence_ref = _check_clean_imported_str(
+                rec.get("evidence_ref", ""),
+                field="entry_anchor.evidence_ref",
+                redact_check=True,
+                allow_newlines=False,
+                allow_tabs=False,
+            )
+            if len(evidence_ref) > 200:
+                raise ES.EntryValidationError("entry_anchor.evidence_ref exceeds 200 characters")
+            if kind == "path_exists":
+                if anchor_hash != "" or file_sha256 != "" or sig_hash != "" or body_hash != "":
+                    raise ES.EntryValidationError("path_exists anchor hashes must be empty")
+            elif kind == "file_blob":
                 if not _ANCHOR_HASH_RE.match(anchor_hash):
                     raise ES.EntryValidationError(f"invalid file_blob anchor_hash: {anchor_hash!r}")
-            elif anchor_hash != "":
-                raise ES.EntryValidationError("path_exists anchor_hash must be empty")
+                if file_sha256 and not _SHA256_HEX_RE.match(file_sha256):
+                    raise ES.EntryValidationError(f"invalid file_blob file_sha256: {file_sha256!r}")
+            else:
+                if not _ANCHOR_HASH_RE.match(anchor_hash):
+                    raise ES.EntryValidationError(f"invalid structural anchor_hash: {anchor_hash!r}")
+                if not analyzer_id or not analyzer_version:
+                    raise ES.EntryValidationError("structural entry_anchor requires analyzer_id and analyzer_version")
+                if not (_SHA256_HEX_RE.match(file_sha256) and _SHA256_HEX_RE.match(sig_hash) and _SHA256_HEX_RE.match(body_hash)):
+                    raise ES.EntryValidationError("structural entry_anchor requires 64-hex file_sha256, sig_hash, body_hash")
+                if signature_json:
+                    if len(signature_json) > ANC.MAX_SIGNATURE_JSON_CHARS:
+                        raise ES.EntryValidationError("entry_anchor.signature_json exceeds length limit")
+                    try:
+                        sig_obj = json.loads(signature_json, object_pairs_hook=_reject_duplicate_json_keys)
+                    except json.JSONDecodeError as exc:
+                        raise ES.EntryValidationError("invalid entry_anchor.signature_json") from exc
+                    if not isinstance(sig_obj, dict):
+                        raise ES.EntryValidationError("entry_anchor.signature_json must encode a JSON object")
+                    _validate_decoded_json_strings(sig_obj, path="entry_anchor.signature_json")
             parsed["entry_anchor"].append(
                 {
                     "entry_id": eid,
+                    "grounding_rev": raw_rev,
                     "repo_root": repo_root,
                     "rel_path": rel_path,
                     "anchor_kind": kind,
+                    "selector_json": norm_sel_json,
                     "anchor_hash": anchor_hash,
                     "commit_sha": commit_sha,
                     "verified_at": ES.normalize_utc(rec.get("verified_at", "")),
+                    "analyzer_id": analyzer_id,
+                    "analyzer_version": analyzer_version,
+                    "file_sha256": file_sha256,
+                    "sig_hash": sig_hash,
+                    "body_hash": body_hash,
+                    "signature_json": signature_json,
+                    "evidence_ref": evidence_ref,
                 }
             )
         elif rtype == "outcome_event":
@@ -3567,12 +4152,31 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
 
     if not saw_meta:
         raise ES.EntryValidationError("empty export file missing meta header")
-    seen_anchor_keys: set[tuple[str, str, str]] = set()
+    seen_anchor_keys: set[tuple[str, int, str, str, str, str]] = set()
+    max_anc_rev_by_entry: dict[str, int] = {}
     for anc in parsed["entry_anchor"]:
-        akey = (anc["entry_id"], anc["repo_root"], anc["rel_path"])
+        akey = (
+            anc["entry_id"],
+            anc["grounding_rev"],
+            normalize_path(anc["repo_root"]),
+            anc["rel_path"].casefold(),
+            anc["anchor_kind"],
+            anc["selector_json"],
+        )
         if akey in seen_anchor_keys:
             raise ES.EntryValidationError(f"duplicate entry_anchor key: {akey!r}")
         seen_anchor_keys.add(akey)
+        prev_m = max_anc_rev_by_entry.get(anc["entry_id"], 0)
+        if anc["grounding_rev"] > prev_m:
+            max_anc_rev_by_entry[anc["entry_id"]] = anc["grounding_rev"]
+    for ent in parsed["entry"]:
+        max_anc_r = max_anc_rev_by_entry.get(ent["id"], 0)
+        if ent.get("active_grounding_rev") is None:
+            ent["active_grounding_rev"] = max_anc_r
+        elif ent["active_grounding_rev"] < max_anc_r:
+            raise ES.EntryValidationError(
+                f"entry.active_grounding_rev ({ent['active_grounding_rev']}) precedes max anchor revision ({max_anc_r}) for {ent['id']}"
+            )
     seen_tag_keys: set[tuple[str, str]] = set()
     tag_counts: dict[str, int] = {}
     for tg in parsed["entry_tag"]:
@@ -3818,8 +4422,8 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                     "INSERT INTO entries("
                     "id, kind, name, text, why, project, state, origin, valid_from, valid_until, "
                     "recorded_at, event_time, superseded_at, reviewed_at, reviewed_by, stale_reason, payload_json, "
-                    "used_count, helped_count, failed_count, last_used_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "used_count, helped_count, failed_count, last_used_at, active_grounding_rev"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         e["id"],
                         e["kind"],
@@ -3842,6 +4446,7 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
                         e["helped_count"],
                         e["failed_count"],
                         e["last_used_at"],
+                        int(e.get("active_grounding_rev") or 0),
                     ),
                 )
             for s in plan["insert_sources"]:
@@ -3869,16 +4474,27 @@ def import_store(root: Path | str, in_path: Path | str, *, run: bool = False) ->
             for a in plan["insert_anchors"]:
                 con.execute(
                     "INSERT INTO entry_anchors("
-                    "entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "entry_id, grounding_rev, repo_root, rel_path, anchor_kind, selector_json, "
+                    "anchor_hash, commit_sha, verified_at, analyzer_id, analyzer_version, "
+                    "file_sha256, sig_hash, body_hash, signature_json, evidence_ref"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         a["entry_id"],
+                        a["grounding_rev"],
                         a["repo_root"],
                         a["rel_path"],
                         a["anchor_kind"],
+                        a["selector_json"],
                         a["anchor_hash"],
                         a["commit_sha"],
                         a["verified_at"],
+                        a["analyzer_id"],
+                        a["analyzer_version"],
+                        a["file_sha256"],
+                        a["sig_hash"],
+                        a["body_hash"],
+                        a["signature_json"],
+                        a["evidence_ref"],
                     ),
                 )
             for ev in plan["insert_outcomes"]:

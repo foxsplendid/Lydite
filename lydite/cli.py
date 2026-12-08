@@ -288,9 +288,14 @@ def _cmd_show(args: argparse.Namespace, root: Path) -> int:
         for lk in entry["links"]:
             lines.append(f"  - {lk['from_id']} --{lk['rel_type']}--> {lk['to_id']}")
     if entry.get("anchors"):
-        lines.append(f"Anchors ({len(entry['anchors'])}):")
+        from lydite import anchors as ANC
+
+        rev_num = int(entry.get("grounding_rev") or 1)
+        lines.append(f"Anchors ({len(entry['anchors'])}, rev={rev_num}):")
         for anc in entry["anchors"]:
-            lines.append(f"  - {anc['anchor_kind']}: {anc['rel_path']} ({anc['anchor_hash'] or '-'})")
+            sel_disp = ANC.format_selector_display(anc.get("selector") or ())
+            loc = f"{anc['rel_path']}#{sel_disp}" if sel_disp else anc["rel_path"]
+            lines.append(f"  - {anc['anchor_kind']}: {loc} ({anc['anchor_hash'] or '-'})")
     if entry.get("evidence"):
         lines.append(f"Evidence ({len(entry['evidence'])}):")
         for ev in entry["evidence"]:

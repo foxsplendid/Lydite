@@ -30,7 +30,7 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 
 - `entry_schema.py`：6 类记忆模型、来源约束、正则脱敏前置与确定性内容哈希 ID。
 - `store.py`：SQLite WAL 读写锁、混合检索（FTS5 `trigram` + BM25 + RRF 向量重排 + 1-hop 图/标签扩展）、查询意图分类、检索置信度评估、跨会话聚合与时间差计算。
-- `invalidation.py`：双时态过期、文件锚点漂移检测、AST/符号静态核验与 `depends_on` 环安全级联。
+- `anchors.py` & `invalidation.py`：可扩展多粒度结构锚点（Python `ast` 双哈希、`JSON/TOML/严格YAML子集` 键路径、通用多语言符号签名与自定义分析器注册）、`grounding_rev` 证据版本谱系、四值重巩固诊断（`VALID` / `BODY_DRIFT` / `CONTRACT_BROKEN` / `UNKNOWN`）、双时态过期与 `depends_on` 环安全级联。
 - `review.py`：快照防漂移审阅、单键交互审阅（`lyd review -i`）、编辑器修订与 4 重门禁自动校验器（`--auto-verify`）。
 - `briefing.py`：无锁 `?mode=ro` 会话启动简报生成器。
 - `mcp_server.py`：标准 stdio JSON-RPC 2.0 MCP 服务端（支持多版本协议握手）。

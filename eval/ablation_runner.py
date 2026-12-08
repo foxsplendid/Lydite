@@ -446,8 +446,8 @@ def _run_single(
                         "origin": prop["origin"],
                         "text": prop["text"],
                     }
-                    if prop.get("recorded_at"):
-                        raw["recorded_at"] = prop["recorded_at"]
+                    if prop.get("recorded_at") or sess.get("ts"):
+                        raw["recorded_at"] = prop.get("recorded_at") or sess["ts"]
                     if prop.get("name"):
                         raw["name"] = prop["name"]
                     if prop.get("why"):

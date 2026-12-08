@@ -33,7 +33,9 @@ class SnapshotDriftError(ReviewSafetyError):
 
 def _compute_snapshot(rows: list[dict]) -> str:
     payload = "\n".join(
-        f"{r['id']}:{r['state']}:{r['recorded_at']}:{r['origin']}" for r in rows
+        f"{r['id']}:{r['state']}:{r['recorded_at']}:{r.get('reviewed_at', '')}:"
+        f"{r['origin']}:{r.get('active_grounding_rev', 0)}:{r.get('why', '')}:{r.get('text', '')}"
+        for r in rows
     )
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()[:12]
 
@@ -159,7 +161,16 @@ def format_review_list(queue: dict, *, verbose: bool = False) -> str:
                 lks = ", ".join(f"{lk['from_id']}--{lk['rel_type']}->{lk['to_id']}" for lk in item["links"])
                 lines.append(f"   links={lks}")
             if item.get("anchors"):
-                ancs = ", ".join(f"{a['anchor_kind']}:{a['rel_path']}" for a in item["anchors"])
+                from lydite import anchors as ANC
+
+                def _fmt_rev_anc(a: dict) -> str:
+                    sel_d = ANC.format_selector_display(a.get("selector") or ())
+                    loc = f"{a['rel_path']}#{sel_d}" if sel_d else a["rel_path"]
+                    rev = int(a.get("grounding_rev") or 1)
+                    rtag = f"@r{rev}" if rev > 1 else ""
+                    return f"{a['anchor_kind']}:{loc}{rtag}"
+
+                ancs = ", ".join(_fmt_rev_anc(a) for a in item["anchors"])
                 lines.append(f"   anchors={ancs}")
 
     lines.append(
@@ -275,6 +286,15 @@ def _confirm_entry_tx(
         raise ReviewError(f"unknown entry: {eid!r}")
     if row["state"] != "draft":
         raise ReviewError(f"cannot confirm entry {eid} in state {row['state']!r} (expected 'draft')")
+    latest_ancs, _, _ = store._fetch_entry_anchors_ro(con, eid)
+    if latest_ancs:
+        project_roots = {
+            r["project_id"]: json.loads(r["repo_roots_json"])
+            for r in con.execute("SELECT project_id, repo_roots_json FROM projects").fetchall()
+        }
+        drift = invalidation._first_anchor_drift(latest_ancs, project_roots, row["project"])
+        if drift is not None:
+            raise ReviewError(f"cannot confirm entry {eid}: anchor verification failed ({drift})")
     return store.confirm_entry_tx(con, eid, reviewer=reviewer, ts=ts)
 
 
@@ -344,10 +364,9 @@ def _check_dependencies_valid_tx(
             )
         if prow["valid_until"] is not None and prow["valid_until"] < ts:
             raise ReviewError(f"cannot {action_label} {eid}: dependency {pid} is expired")
-        dep_anchors = [
-            dict(a)
-            for a in con.execute("SELECT * FROM entry_anchors WHERE entry_id = ?", (pid,)).fetchall()
-        ]
+        if prow["valid_from"] and prow["valid_from"] > ts:
+            raise ReviewError(f"cannot {action_label} {eid}: dependency {pid} is not yet valid")
+        dep_anchors, _, _ = store._fetch_entry_anchors_ro(con, pid)
         if invalidation._first_anchor_drift(dep_anchors, project_roots, prow["project"]) is not None:
             raise ReviewError(f"cannot {action_label} {eid}: dependency {pid} has drifted anchors")
         for nxt in con.execute(
@@ -378,31 +397,29 @@ def _revalidate_entry_tx(
 
     _check_dependencies_valid_tx(con, eid, ts=ts, action_label="revalidate")
 
-    anchors = con.execute(
-        "SELECT * FROM entry_anchors WHERE entry_id = ? ORDER BY repo_root ASC, rel_path ASC",
-        (eid,),
-    ).fetchall()
-    for arow in anchors:
-        resolved = store._resolve_and_hash_anchor(
+    latest_anchors, _, cur_rev = store._fetch_entry_anchors_ro(con, eid)
+    if latest_anchors:
+        resolved_rev: list[dict] = []
+        for arow in latest_anchors:
+            resolved = store._resolve_and_hash_anchor(
+                con,
+                row["project"],
+                {
+                    "repo_root": arow["repo_root"],
+                    "rel_path": arow["rel_path"],
+                    "anchor_kind": arow["anchor_kind"],
+                    "selector": arow.get("selector", []),
+                    "commit_sha": arow["commit_sha"],
+                },
+            )
+            resolved_rev.append(resolved)
+        store._insert_anchor_revision_tx(
             con,
-            row["project"],
-            {
-                "repo_root": arow["repo_root"],
-                "rel_path": arow["rel_path"],
-                "anchor_kind": arow["anchor_kind"],
-                "commit_sha": arow["commit_sha"],
-            },
-        )
-        con.execute(
-            "UPDATE entry_anchors SET anchor_hash = ?, verified_at = ? "
-            "WHERE entry_id = ? AND repo_root = ? AND rel_path = ?",
-            (
-                resolved["anchor_hash"],
-                ts,
-                eid,
-                arow["repo_root"],
-                arow["rel_path"],
-            ),
+            eid,
+            resolved_rev,
+            grounding_rev=cur_rev + 1,
+            verified_at=ts,
+            evidence_ref=f"revalidated_by:{reviewer}",
         )
 
     superseded_ids: list[str] = []
@@ -650,6 +667,7 @@ def edit_entry_interactive(
                 "repo_root": a["repo_root"],
                 "rel_path": a["rel_path"],
                 "anchor_kind": a["anchor_kind"],
+                "selector": a.get("selector", []),
                 "commit_sha": a["commit_sha"],
             }
             for a in old_entry["anchors"]
@@ -673,11 +691,18 @@ def edit_entry_interactive(
                     )
 
             old_row = con.execute("SELECT * FROM entries WHERE id = ?", (eid,)).fetchone()
+            _, _, cur_live_rev = store._fetch_entry_anchors_ro(con, eid)
             if (
                 old_row is None
                 or old_row["state"] != old_entry["state"]
                 or old_row["recorded_at"] != old_entry["recorded_at"]
+                or old_row["reviewed_at"] != old_entry.get("reviewed_at", "")
                 or old_row["origin"] != old_entry["origin"]
+                or old_row["text"] != old_entry["text"]
+                or old_row["why"] != old_entry["why"]
+                or old_row["payload_json"] != old_entry.get("payload_json")
+                or old_row["valid_until"] != old_entry.get("valid_until")
+                or cur_live_rev != int(old_entry.get("grounding_rev", 0))
             ):
                 raise ReviewError(f"entry {eid} changed while editing")
 
@@ -692,12 +717,23 @@ def edit_entry_interactive(
                     "SELECT to_id FROM entry_links WHERE from_id = ? AND rel_type = 'derived_from'",
                     (eid,),
                 ).fetchall()
+                if lk["to_id"] != new_id
+            ]
+            existing_depends = [
+                lk["to_id"]
+                for lk in con.execute(
+                    "SELECT to_id FROM entry_links WHERE from_id = ? AND rel_type = 'depends_on'",
+                    (eid,),
+                ).fetchall()
+                if lk["to_id"] != new_id
             ]
             clamped_origin, _ = store._clamp_derived_origin(con, eid, validated["origin"], existing_derived)
-            resolved_anchors = [
-                store._resolve_and_hash_anchor(con, validated["project"], a)
-                for a in validated["anchors"]
-            ]
+            resolved_anchors = store._dedup_resolved_anchors(
+                [
+                    store._resolve_and_hash_anchor(con, validated["project"], a)
+                    for a in validated["anchors"]
+                ]
+            )
 
             outgoing_supersedes = [
                 lk["to_id"]
@@ -707,8 +743,9 @@ def edit_entry_interactive(
                 ).fetchall()
             ]
 
+            _check_dependencies_valid_tx(con, eid, ts=ts, action_label="confirm edited entry")
+
             if new_id == eid:
-                _check_dependencies_valid_tx(con, eid, ts=ts, action_label="confirm edited entry")
                 sup_ids: list[str] = []
                 prior_conf: list[str] = []
                 slot_sup, slot_conf = store._find_active_named_slot_priors(
@@ -746,24 +783,18 @@ def edit_entry_interactive(
                         eid,
                     ),
                 )
-                stored_anchors = con.execute(
-                    "SELECT repo_root, rel_path FROM entry_anchors WHERE entry_id = ?",
-                    (eid,),
-                ).fetchall()
-                stored_by_norm = {
-                    (store.normalize_path(sa["repo_root"]), sa["rel_path"]): sa["repo_root"]
-                    for sa in stored_anchors
-                }
-                for anc in resolved_anchors:
-                    orig_root = stored_by_norm.get(
-                        (store.normalize_path(anc["repo_root"]), anc["rel_path"]),
-                        anc["repo_root"],
+                prev_max = store._current_max_grounding_rev_tx(con, eid)
+                if resolved_anchors:
+                    store._insert_anchor_revision_tx(
+                        con,
+                        eid,
+                        resolved_anchors,
+                        grounding_rev=prev_max + 1,
+                        verified_at=ts,
+                        evidence_ref=f"edited_by:{reviewer}",
                     )
-                    con.execute(
-                        "UPDATE entry_anchors SET anchor_hash = ?, verified_at = ? "
-                        "WHERE entry_id = ? AND repo_root = ? AND rel_path = ?",
-                        (anc["anchor_hash"], ts, eid, orig_root, anc["rel_path"]),
-                    )
+                elif prev_max > 0:
+                    con.execute("UPDATE entries SET active_grounding_rev = ? WHERE id = ?", (prev_max + 1, eid))
                 store._insert_source(
                     con,
                     entry_id=eid,
@@ -872,20 +903,20 @@ def edit_entry_interactive(
                     "VALUES (?, ?, 'derived_from', ?)",
                     (new_id, lk["to_id"], ts),
                 )
-            for anc in resolved_anchors:
+            for dep_to_id in existing_depends:
                 con.execute(
-                    "INSERT INTO entry_anchors("
-                    "entry_id, repo_root, rel_path, anchor_kind, anchor_hash, commit_sha, verified_at"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (
-                        new_id,
-                        anc["repo_root"],
-                        anc["rel_path"],
-                        anc["anchor_kind"],
-                        anc["anchor_hash"],
-                        anc["commit_sha"],
-                        ts,
-                    ),
+                    "INSERT OR IGNORE INTO entry_links(from_id, to_id, rel_type, created_at) "
+                    "VALUES (?, ?, 'depends_on', ?)",
+                    (new_id, dep_to_id, ts),
+                )
+            if resolved_anchors:
+                store._insert_anchor_revision_tx(
+                    con,
+                    new_id,
+                    resolved_anchors,
+                    grounding_rev=1,
+                    verified_at=ts,
+                    evidence_ref=f"supersedes:{eid}",
                 )
             for tg in old_entry.get("tags", ()):
                 con.execute(
@@ -942,6 +973,8 @@ def _evaluate_auto_verify_draft(
         return False, "preference_requires_owner"
     if row["valid_until"] is not None and row["valid_until"] < ts:
         return False, "expired"
+    if row["valid_from"] and row["valid_from"] > ts:
+        return False, "not_yet_valid"
     untrusted_src = con.execute(
         "SELECT 1 FROM entry_sources WHERE entry_id = ? AND origin NOT IN ('tool_verified', 'user_stated') LIMIT 1",
         (eid,),
@@ -950,13 +983,7 @@ def _evaluate_auto_verify_draft(
         return False, "untrusted_source_origin"
 
     # Gate 2: >=1 live-verified non-drifted anchor + valid confirmed depends_on closure.
-    anchors = [
-        dict(a)
-        for a in con.execute(
-            "SELECT * FROM entry_anchors WHERE entry_id = ? ORDER BY repo_root ASC, rel_path ASC",
-            (eid,),
-        ).fetchall()
-    ]
+    anchors, _, _ = store._fetch_entry_anchors_ro(con, eid)
     if not anchors:
         return False, "no_anchors"
     drift_reason = invalidation._first_anchor_drift(anchors, project_roots, proj)

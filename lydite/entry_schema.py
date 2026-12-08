@@ -11,7 +11,8 @@ import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 
-SCHEMA_VERSION = "entry/1.0"
+SCHEMA_VERSION = "entry/1.1"
+SUPPORTED_SCHEMA_VERSIONS = ("entry/1.0", "entry/1.1")
 SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "entry.json"
 
 KINDS = ("state", "decision", "fact", "preference", "todo", "procedure")
@@ -35,7 +36,8 @@ STALE_REASONS = (
     "low_utility",
 )
 LINK_TYPES = ("supersedes", "depends_on", "contradicts", "derived_from", "related_to", "retracts")
-ANCHOR_KINDS = ("file_blob", "path_exists")
+ANCHOR_KINDS = ("file_blob", "path_exists", "symbol_ast", "config_key", "symbol_sig")
+STRUCTURAL_ANCHOR_KINDS = ("symbol_ast", "config_key", "symbol_sig")
 ENTRY_ACTIONS = ("propose", "retract")
 MAX_EXCERPT_LEN = 600
 MAX_TAGS = 8
@@ -429,15 +431,24 @@ def _validate_anchors(anchors: object) -> list[dict]:
         return []
     if not isinstance(anchors, list):
         raise EntryValidationError("anchors must be a list")
+    from lydite import anchors as ANC
+
     out = []
+    seen_keys: set[tuple[str, str, str, str]] = set()
     for idx, item in enumerate(anchors):
         if not isinstance(item, dict):
             raise EntryValidationError(f"anchors[{idx}] must be an object")
-        rel_path = validate_rel_path(item.get("rel_path"))
         raw_kind = item.get("anchor_kind")
         kind = "file_blob" if raw_kind is None else raw_kind
         if not isinstance(kind, str) or kind not in ANCHOR_KINDS:
             raise EntryValidationError(f"invalid anchor_kind: {kind!r}")
+        raw_rel, raw_sel = ANC.split_rel_path_and_selector(
+            item.get("rel_path"),
+            item.get("selector"),
+            kind,
+        )
+        rel_path = validate_rel_path(raw_rel)
+        sel_tuple, selector_json = ANC.normalize_selector(raw_sel, anchor_kind=kind)
         raw_repo = item.get("repo_root")
         repo_root = "" if raw_repo is None else raw_repo
         if not isinstance(repo_root, str) or "\x00" in repo_root or any(
@@ -452,10 +463,16 @@ def _validate_anchors(anchors: object) -> list[dict]:
         anchor_hash = "" if raw_hash is None else raw_hash
         if not isinstance(anchor_hash, str):
             raise EntryValidationError("anchor_hash must be a string")
+        dedup_key = (repo_root.strip().replace("\\", "/").casefold(), rel_path.casefold(), kind, selector_json)
+        if dedup_key in seen_keys:
+            raise EntryValidationError(f"duplicate anchor key in proposal: {rel_path!r} ({kind} {selector_json})")
+        seen_keys.add(dedup_key)
         out.append({
             "repo_root": repo_root.strip(),
             "rel_path": rel_path,
             "anchor_kind": kind,
+            "selector": list(sel_tuple),
+            "selector_json": selector_json,
             "anchor_hash": anchor_hash.strip(),
             "commit_sha": commit_sha.strip().lower(),
         })

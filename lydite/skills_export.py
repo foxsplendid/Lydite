@@ -227,10 +227,16 @@ def render_skill_markdown(entry: dict, *, skill_name: str) -> str:
     )
     anchors = entry.get("anchors") or []
     if anchors:
-        rel_desc = ", ".join(
-            f"`{anc['rel_path']}` ({anc['anchor_kind']}, verified {anc['verified_at']})"
-            for anc in anchors
-        )
+        from lydite import anchors as ANC
+
+        def _fmt_skill_anchor(anc: dict) -> str:
+            sel_disp = ANC.format_selector_display(anc.get("selector") or ())
+            loc = f"{anc['rel_path']}#{sel_disp}" if sel_disp else anc["rel_path"]
+            rev = int(anc.get("grounding_rev") or 1)
+            rev_tag = f", rev={rev}" if rev > 1 else ""
+            return f"`{loc}` ({anc['anchor_kind']}{rev_tag}, verified {anc['verified_at']})"
+
+        rel_desc = ", ".join(_fmt_skill_anchor(anc) for anc in anchors)
         lines.append(f"- anchors: {rel_desc}")
     else:
         lines.append("- anchors: none")
@@ -276,7 +282,7 @@ def export_skill(
                 now=now,
             )
             if eid not in eval_res["valid_ids"]:
-                reason = eval_res["drifted"].get(eid) or "drifted"
+                reason = eval_res["suppressed"].get(eid) or "drifted"
                 raise SkillExportError(f"entry {eid} is currently invalid/drifted ({reason})")
 
             proj_roots: list[str] = []
