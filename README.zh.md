@@ -25,7 +25,11 @@
 
 **Lydite**（源自地质学与冶金史中的黑色硅质**试金石** *Lydian stone*——古希腊与近代金匠将待测金属在石面上划出条痕，一眼识破真金与掺假“愚人金”）是一个面向 **Claude Code**、**Codex CLI**、**Antigravity**、**Cursor** 及任意 MCP 宿主的本地优先记忆验证内核。
 
-常规 Agent 记忆层往往利用后台模型静默重写 `MEMORY.md` 或扁平向量库，导致外部网页注入与模型猜测被洗白成“用户确认规范”（**记忆洗白 / Memory Laundering**），且在源码重构后继续向新会话投喂过期结论（**静默代码漂移 / Silent Code Drift**）。Lydite 用 **4 级认知来源钳位**、**SHA-1 仓库文件锚点** 与 **双层无锁 SQLite WAL 召回** 从根源解决这两大顽疾——且**零第三方 Python 运行时依赖**。
+## 研究分支使用说明
+
+请在仓库根目录运行 `python -m lydite --help`。全局命令 `lyd` 可能仍指向已发布的 0.1.0，两者版本号相同。建议给实验单独指定 `LYDITE_HOME`。
+
+[架构概览](docs/OVERVIEW.md) 介绍结构锚点、任务折叠和技能凭证。[开发与验证](docs/DEVELOPMENT.md) 说明如何重放真实 Git 历史，[EvoCodeMem](benchmarks/evocodemem/README.md) 另测合成任务。下图汇总前身跨系统、跨批次的开发集和留出集评判，以及旧版离线回放。图中数据早于本轮研究改动。
 
 <p align="center">
   <picture>
@@ -121,14 +125,14 @@ lyd setup all --run    # 自动合并 MCP 与 SessionStart/SessionEnd Hook（自
 | 核心支柱 | Lydite 内核机制 |
 | --- | --- |
 | **1. 认知来源分级钳位** | 将 **6 类结构化记忆**（`state`、`decision`、`fact`、`preference`、`todo`、`procedure`）与 **4 级来源**（`user_stated` > `tool_verified` > `agent_inferred` > `external_doc`）严格绑定。MCP 严禁伪造 `user_stated` 或越权自批；派生条目（`derived_from`）可信度自动向下钳位至最弱父节点。 |
-| **2. 试金石准入与永久墓碑** | 私钥与敏感信息在计算确定性哈希 ID **之前**先行脱敏。草稿须经 **`lyd review -i` 单键把关**（`y` / `n` / `v`）或 **`lyd review --auto-verify` 四重物理锚点门禁**方可转正；被拒条目永久写入墓碑，阻断重复投毒。 |
+| **2. 草稿审核与永久墓碑** | 写入前先脱敏，再计算确定性 ID。用 `lyd review -i` 审阅草稿。自动通过仅限可精确核对的配置标量。被拒条目的 ID 保留在墓碑中。 |
 | **3. 三轴接地失效检测** | 同时校验双时态窗口（`valid_from`、`valid_until`、`event_time`、`--as-of`）、换行归一化仓库文件哈希（`file_blob` / `path_exists`）、AGM 显式撤回（`retracts`）及 `depends_on` 环安全级联。源码一旦重构，旧结论实时停止注入。 |
-| **4. 双层按需召回与技能沉淀** | 启动简报严控在 `<= 6 KB`；深层检索融合 5 列 FTS5 `trigram` + BM25 + 可选本地向量 RRF、1-hop 图与低频标签扩展、意图自适应证据裁剪，并支持 `lyd export-skill` 将高价值流程一键导出为标准 `SKILL.md`。 |
+| **4. 双层按需召回与技能沉淀** | 启动简报上限为 6,000 个字符。深层检索融合 5 列 FTS5 `trigram` + BM25 + 可选本地向量 RRF、1-hop 图与低频标签扩展、意图自适应证据裁剪，并支持 `lyd export-skill` 将高价值流程一键导出为标准 `SKILL.md`。 |
 
 ## 日常三步工作流
 
 1. **在 Agent 中正常编码协作** — 开场自动加载已确认上下文；遇到排障结论或架构决策时，Agent 通过 MCP 提议带文件锚点的 `draft`。
-2. **10 秒单键把关（`lyd review -i`）** — 终端逐张弹出待审卡片，按 `y` 确认、`n` 拒绝立碑、`v` 重算锚点；或用 `--auto-verify --run` 自动放行客观锚点条目。
+2. **审核草稿** — 用 `lyd review -i` 确认、拒绝或复核锚点。用 `lyd review --project <id> --auto-verify` 预览符合条件的配置事实。
 3. **周期巡检保鲜（`lyd maintain`）** — 脱敏消费 `SessionEnd` 队列、扫描代码重构导致的过期锚点并同步本地语义向量。
 
 ## 网页对话伴侣：Lydite Capture（`browser-capture/`）
@@ -153,7 +157,9 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | | `lyd doctor [--ping]` | 检查 SQLite FTS5 `trigram`、当前目录仓库映射、宿主挂载状态与向量服务连通性。 |
 | | `lyd config embed` | 保存或清除本地/自有 HTTP 向量端点配置（支持 Ollama `/api/embed` 与 OpenAI `/v1/embeddings`）。 |
 | **日常闭环** | `lyd status` | 只读查看各状态条目数、队列长度、已捕获会话数与数据库体积。 |
-| | `lyd review [-i \| --auto-verify]` | 单键交互审阅、快照批量操作（`--confirm`/`--reject`/`--revalidate`/`--edit`）或 4 重门禁校验器。 |
+| | `lyd review [-i \| --auto-verify]` | 单键交互审阅、快照批量操作（`--confirm`/`--reject`/`--revalidate`/`--edit`）或精确核对配置值。 |
+| | `lyd fold checkpoint` / `lyd fold frame` | 保存进度，在下一次会话读取接续帧并检查哪些失败路径值得重试。 |
+| | `lyd verify-skill` / `lyd compile-skill` | 为指定经历执行已声明的验证命令，汇集独立凭证编译技能。 |
 | | `lyd maintain` | 消费 `SessionEnd` 队列、执行三轴锚点失效扫描、检测重复项与高频失败流程、同步向量。 |
 | **检索与简报** | `lyd search "<query>"` | 词法/向量混合 + 1-hop 检索，支持 `--kind`、`--state`、`--after`、`--before`、`--as-of`、`--auto-evidence`。 |
 | | `lyd show <id>` | 查看单条记忆完整血缘、`[contested]` 冲突提示、来源会话、因果边、文件锚点与反馈计数。 |
@@ -161,7 +167,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **捕获与归档** | `lyd import-chat <file>` | 将 `Lydite Capture` `.zip` 或 `.json`/`.jsonl` 对话脱敏导入 `transcripts.db`。 |
 | | `lyd export-skill <id> --out <dir>` | 将已验证 `procedure` 导出为通过防泄漏校验的标准 `SKILL.md`。 |
 | | `lyd render-note <project>` | 生成无锁只读的项目 Markdown 进展视图。 |
-| | `lyd export` / `lyd import` | 确定性无损 JSONL 备份与恢复（严格拦截被拒墓碑复活）。 |
+| | `lyd export` / `lyd import` | 迁移结构化记录、折叠片段与会话隔离标识。普通会话正文及运行器密钥留在本机。 |
 | | `lyd gc [--run]` | 将超期非活跃条目冷归档至 `.jsonl.gz`，并在无待审草稿前提下安全清理旧会话。 |
 
 </details>
@@ -178,6 +184,8 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `get_entry` — 读取单条记忆完整血缘、文件锚点与受控证据片段。
 - `propose_entries` — 提交 `draft` 草稿或 AGM `retract` 撤回提议（强制前置脱敏、来源钳位与锚点哈希）。
 - `record_outcome` — 记录已确认流程的 `used` / `helped` / `failed` 实战反馈。
+- `fold_context` — 保存检查点、折叠片段、候选草稿和带证据的失败记录。
+- `get_continuation_frame` — 返回有预算上限的接续正文，另附结构化诊断。
 
 **运行本地全量回归与消融验证**：
 
@@ -185,6 +193,8 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 python -m unittest discover -s tests -v
 python eval/continuity_eval.py
 python eval/ablation_runner.py --include-m4-plus
+python eval/history_transfer.py diagnose
+(cd benchmarks/evocodemem && python -B -m unittest discover -s tests -v)
 python -B browser-capture/tests/test_extension.py
 python tools/check_public_tree.py
 ```

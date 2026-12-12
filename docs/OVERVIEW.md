@@ -18,8 +18,9 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 
 | 文件 / 目录 | 作用 |
 | --- | --- |
-| `entries.db` | 核心结构化记忆库（SQLite WAL）：包含 `projects`、`entries`、`entry_sources`（含来源级 `taint_mask`）、`entry_links`、`entry_anchors`（含 `grounding_rev` 与版本级 `taint_mask`）、`entry_tags`、`outcome_events`、`fold_checkpoints`、`dead_ends`、`skill_receipts`、`tombstones`、`entries_fts`（5 列 `trigram` 全文索引）及可选派生的 `entry_embeddings`。 |
+| `entries.db` | 核心结构化记忆库（SQLite WAL）：包含 `projects`、`entries`、`entry_sources`（含来源级 `taint_mask`）、`entry_links`、`entry_anchors`（含 `grounding_rev` 与版本级 `taint_mask`）、`entry_tags`、`outcome_events`、`fold_checkpoints`、`dead_ends`、`skill_receipts`、`session_quarantine`、`tombstones`、`entries_fts`（5 列 `trigram` 全文索引）及可选派生的 `entry_embeddings`。 |
 | `transcripts.db` | 脱敏后的 L2 会话兜底库与不可变折叠片段库（`episodes`）：由 `SessionEnd` 队列、`lyd import-chat` 或 `fold_context` 写入，受信任隔离门禁保护。 |
+| `runner_attestation.key` | 本地运行器用于校验技能凭证的密钥。普通 JSONL 导出不包含密钥。 |
 | `config.json` | 可选本地向量检索配置（如本地 Ollama `bge-m3` 或兼容 OpenAI `/v1/embeddings` 端点）。 |
 | `queue/` | 轻量级 `SessionEnd` 追加队列（`queue.jsonl`）与跨平台内核写锁（`worker.lock`）。 |
 | `archives/` | `lyd gc --run` 生成的冷归档压缩包（`entries-YYYY.jsonl.gz`）。 |
@@ -32,10 +33,17 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 - `store.py`：SQLite WAL 读写锁、混合检索（FTS5 `trigram` + BM25 + RRF 向量重排 + 1-hop 图/标签扩展）、查询意图分类、检索置信度评估、跨会话聚合与时间差计算。
 - `anchors.py` & `invalidation.py`：可扩展多粒度结构锚点（Python `ast` 双哈希、`JSON/TOML/严格YAML子集` 键路径、通用多语言符号签名与自定义分析器注册）、`grounding_rev` 证据版本谱系、四值重巩固诊断（`VALID` / `BODY_DRIFT` / `CONTRACT_BROKEN` / `UNKNOWN`）、双时态过期与 `depends_on` 环安全级联。
 - `folding.py`：主动认知折叠检查点（`fold_context`）、有界 `ContinuationFrame` 接续帧生成与带环境锚点自动解封（`RETEST_NEEDED`）的负向死胡同记忆。
-- `compilation.py`：来源级与证据级信息流控制（IFC `taint_mask` 污点格，免疫后置重复提及 Taint DoS 并阻断多跳派生洗白）、`shell=False` 运行器独立执行凭证（`skill_receipts`）与慢速多凭证技能编译器（`lyd verify-skill` / `lyd compile-skill`）。
-- `review.py`：快照防漂移审阅、单键交互审阅（`lyd review -i`）、编辑器修订与 4 重门禁自动校验器（`--auto-verify`）。
+- `compilation.py` 在技能编译前核对来源、证据版本、完整验证命令、签名与会话见证。来自同一会话或正文相同的经历合并计数，签名不能证明两段不同文字在语义上独立。
+- `review.py` 支持快照审阅、交互审阅和编辑器修订。`--auto-verify` 仅允许可从一个配置键重建的数值、布尔值或空值事实，任何不同的自由摘录都需人工审核。
 - `briefing.py`：无锁 `?mode=ro` 会话启动简报生成器。
 - `mcp_server.py`：标准 stdio JSON-RPC 2.0 MCP 服务端（支持多版本协议握手）。
 - `transcripts.py` & `session_parsers.py`：Claude Code / Codex 会话捕获与 `Lydite Capture` 网页端聊天压缩包导入。
 - `hooks.py`：Claude Code 与 Codex 一键安全配置（`lyd setup`）与环境诊断（`lyd doctor`）。
 - `skills_export.py`、`render_note.py`、`gc.py`、`maintain.py`、`cli.py`：技能导出、只读视图、生命周期归档与统一 `lyd` 命令行。
+
+## 4. 从一次失败到下一次会话
+
+1. 宿主决定何时调用 `fold_context`，也负责释放旧上下文。折叠先写不可变片段，再写检查点。中断后以原 `fold_key` 和原载荷重试，候选条目与失败记录沿用首次锚点。新一轮观察应换键。
+2. 新会话通过 `get_continuation_frame` 或 `python -m lydite fold frame --project ID --task-id TASK` 读取摘要、进度及仍有效或待重试的失败记录。保留争议标记。摘要和进度无需人工确认，不能作为已确认事实直接引用。预算只限制接续正文的估算词元数，宿主还需计入额外的结构化字段。
+3. `symbol_ast` 比较 Python 声明和实现，`config_key` 核对具体键值。JS/TS 的 `symbol_sig` 使用第 3 版分析器，旧摘要需重新核验。遇到无法可靠分析的改动，`UNKNOWN` 提示人工复查。即使锚点一致，也仍需核查原陈述与证据的关系。
+4. `export-skill` 可打包已确认流程。`verify-skill` 运行流程中声明的检查，`compile-skill` 默认需要来自两个任务的独立凭证。旧凭证需重新验证。重复正文、同一会话、已隔离会话或自动补出的会话 ID 不能提供新的独立证据。操作示例见[使用指南](USER_GUIDE.md)。

@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 
 from lydite import anchors as ANC
 from lydite import entry_schema as ES
-from lydite import invalidation, redact, store, transcripts
+from lydite import briefing, invalidation, redact, store, transcripts
 
 BOUNDARY_KINDS = (
     "subgoal_verified",
@@ -35,6 +35,7 @@ MAX_SUMMARY_CHARS = 1200
 MAX_FRONTIER_ITEMS = 12
 MAX_FRONTIER_ITEM_CHARS = 240
 MAX_DEAD_ENDS_PER_FOLD = 10
+MAX_CANDIDATES_PER_FOLD = 20
 MAX_DEAD_END_ANCHORS = 8
 MAX_HYPOTHESIS_CHARS = 400
 MAX_FAILURE_EVIDENCE_CHARS = 600
@@ -159,10 +160,16 @@ def compute_episode_id(
     summary: str,
     raw_body: str,
 ) -> tuple[str, str]:
-    """Return `(episode_id, content_sha256)` over redacted episode fields."""
+    """Return the legacy content-derived ID and the stable digest of the redacted body."""
     material = f"{project}\0{task_id}\0{boundary_kind}\0{summary}\0{raw_body}".encode("utf-8")
     sha = hashlib.sha256(material).hexdigest()
     return f"ep_{sha[:16]}", sha
+
+
+def _fold_episode_id(fold_key: str) -> str:
+    """Bind the recovery record to a unique request, even for identical episode text."""
+    digest = hashlib.sha256(f"fold-v2\0{fold_key}".encode("utf-8")).hexdigest()
+    return f"ep_{digest[:16]}"
 
 
 def compute_dead_end_id(project: str, task_id: str, hypothesis_key: str) -> str:
@@ -171,7 +178,7 @@ def compute_dead_end_id(project: str, task_id: str, hypothesis_key: str) -> str:
 
 
 def estimate_tokens(text: str) -> int:
-    """Deterministic, conservative upper-bound token estimator (`lydite-conservative-v1`)."""
+    """Estimate the frame text budget independently of the host model's tokenizer."""
     if not text:
         return 0
     byte_bound = math.ceil(len(text.encode("utf-8")) / 3)
@@ -402,7 +409,7 @@ def fold_context(
     now: str | None = None,
     max_tokens: int = DEFAULT_MAX_CONTINUATION_TOKENS,
 ) -> dict:
-    """Atomically fold an active working episode into `transcripts.db` + `entries.db` and emit a `ContinuationFrame`."""
+    """Persist the episode first, then commit its checkpoint and emit a continuation frame."""
     eff_max_tokens = _validate_max_tokens(max_tokens)
     if not isinstance(payload, dict):
         raise ES.EntryValidationError("fold_context payload must be a JSON object")
@@ -455,8 +462,8 @@ def fold_context(
         raw_candidates = []
     if not isinstance(raw_candidates, list):
         raise ES.EntryValidationError("candidate_entries must be an array")
-    if len(raw_candidates) > 20:
-        raise ES.EntryValidationError("candidate_entries cannot exceed 20 items per fold")
+    if len(raw_candidates) > MAX_CANDIDATES_PER_FOLD:
+        raise ES.EntryValidationError(f"candidate_entries cannot exceed {MAX_CANDIDATES_PER_FOLD} items per fold")
 
     candidate_specs: list[tuple[dict, dict]] = []
     for idx, c_item in enumerate(raw_candidates):
@@ -507,14 +514,13 @@ def fold_context(
         agent,
         field="agent",
     )
-    clean_session = _clean_session_meta(
-        payload.get("session") if payload.get("session") is not None else session,
-        session,
-        field="session",
-    )
+    # A nonempty host session is authoritative for MCP, including its quarantine status.
+    source_session = session if via_mcp and session else payload.get("session")
+    clean_session = _clean_session_meta(source_session, session, field="session")
     ts_now = ES.normalize_utc(now) if now else ES.now_utc()
 
-    episode_id, ep_sha256 = compute_episode_id(
+    episode_id = _fold_episode_id(fold_key)
+    legacy_id, ep_sha256 = compute_episode_id(
         project,
         task_id,
         boundary_kind,
@@ -531,6 +537,13 @@ def fold_context(
         dead_ends=validated_dead_ends,
         episode_sha256=ep_sha256,
     )
+    snapshot = {
+        "version": 2,
+        "fold_key": fold_key,
+        "payload_sha256": payload_sha256,
+        "candidate_anchors": [],
+        "dead_ends": {},
+    }
 
     data_root.mkdir(parents=True, exist_ok=True)
     edb = store.db_path(data_root)
@@ -565,12 +578,13 @@ def fold_context(
                     existing_cp["payload_sha256"] != payload_sha256
                     or existing_cp["project"] != project
                     or existing_cp["task_id"] != task_id
-                    or existing_cp["episode_id"] != episode_id
+                    or existing_cp["episode_id"] not in (episode_id, legacy_id)
                 ):
                     raise FoldConflictError(
                         f"fold_key {fold_key!r} already committed with a different payload"
                     )
                 idempotent_replay = True
+                episode_id = existing_cp["episode_id"]
                 checkpoint_created_at = existing_cp["created_at"]
                 checkpoint_status = existing_cp["status"]
                 proposed_ids = json.loads(existing_cp["proposed_entry_ids_json"])
@@ -605,14 +619,14 @@ def fold_context(
                     episode_id=episode_id,
                     project=project,
                     task_id=task_id,
-                    agent=clean_agent,
-                    session_id=clean_session,
+                    agent=existing_cp["agent"],
+                    session_id=existing_cp["session_id"],
                     boundary_kind=boundary_kind,
                     summary=summary,
                     raw_body=raw_episode or summary,
                     content_sha256=ep_sha256,
                     created_at=checkpoint_created_at,
-                    anchor_snapshot_json="{}",
+                    anchor_snapshot_json="{}" if episode_id == legacy_id else _canonical_json(snapshot),
                     _locked=True,
                 )
             else:
@@ -622,59 +636,72 @@ def fold_context(
                         f"task {task_id!r} in project {project!r} is already {closed_status}; open a new task_id"
                     )
 
-                # Pre-validate & resolve ALL candidate entry anchors and dead-end anchors BEFORE writing `episodes`
-                # so any validation/path/selector error aborts cleanly leaving zero state in either DB!
-                resolved_cand_anchors: list[list[dict]] = []
-                for _raw_item, val_ent in candidate_specs:
-                    if val_ent["anchors"]:
-                        r_ancs = store._dedup_resolved_anchors(
-                            [store._resolve_and_hash_anchor(con, project, a) for a in val_ent["anchors"]]
-                        )
-                    else:
-                        r_ancs = []
-                    resolved_cand_anchors.append(r_ancs)
-
-                fresh_de_snapshots: dict[str, list[dict]] = {}
-                for vde in validated_dead_ends:
-                    resolved_de_ancs = store._dedup_resolved_anchors(
-                        [store._resolve_and_hash_anchor(con, project, a) for a in vde["anchors"]]
-                    )
-                    fresh_de_snapshots[vde["hypothesis_key"]] = _sort_canonical_anchors(resolved_de_ancs)
-
                 eff_session = clean_session or f"fold:{fold_key}"[:128]
+                saved = transcripts.get_episode_ro(data_root, episode_id)
+                if saved is None:
+                    # A pre-v2 interrupted write has no fold key. Never reuse a committed
+                    # legacy snapshot for a different fold with the same summary.
+                    legacy = transcripts.get_episode_ro(data_root, legacy_id)
+                    if legacy is not None and con.execute(
+                        "SELECT 1 FROM fold_checkpoints WHERE episode_id = ? LIMIT 1", (legacy_id,)
+                    ).fetchone() is None:
+                        saved = legacy
+                        episode_id = legacy_id
 
-                # Step A: Persist immutable episode (including original anchor snapshot!) to `transcripts.db` FIRST.
-                ep_res = transcripts.store_immutable_episode(
-                    data_root,
-                    episode_id=episode_id,
-                    project=project,
-                    task_id=task_id,
-                    agent=clean_agent,
-                    session_id=eff_session,
-                    boundary_kind=boundary_kind,
-                    summary=summary,
-                    raw_body=raw_episode or summary,
-                    content_sha256=ep_sha256,
-                    created_at=ts_now,
-                    anchor_snapshot_json=_canonical_json(fresh_de_snapshots),
-                    _locked=True,
-                )
+                if saved is None:
+                    # Resolve every anchor before the first durable write. Both candidates and
+                    # failed hypotheses must describe this workspace, even after a retry.
+                    def _snapshot_anchors(item: dict) -> list[dict]:
+                        resolved = [store._resolve_and_hash_anchor(con, project, a) for a in item["anchors"]]
+                        return _sort_canonical_anchors(store._dedup_resolved_anchors(resolved))
 
-                # If `ep_res["created"]` is False, this is a crash-recovery replay after Step A previously succeeded!
-                # Reuse the immutable pre-crash anchor snapshot so old failure evidence is NEVER bound as ACTIVE to newly edited code!
-                persisted_snap_map: dict[str, list[dict]] | None = None
-                if not ep_res["created"]:
-                    raw_snap = (ep_res.get("episode") or {}).get("anchor_snapshot_json") or "{}"
-                    try:
-                        decoded_snap = json.loads(raw_snap)
-                        if isinstance(decoded_snap, dict):
-                            persisted_snap_map = decoded_snap
-                    except json.JSONDecodeError:
-                        persisted_snap_map = {}
+                    snapshot["candidate_anchors"] = [_snapshot_anchors(ent) for _, ent in candidate_specs]
+                    snapshot["dead_ends"] = {
+                        de["hypothesis_key"]: _snapshot_anchors(de) for de in validated_dead_ends
+                    }
+                    ep_res = transcripts.store_immutable_episode(
+                        data_root,
+                        episode_id=episode_id,
+                        project=project,
+                        task_id=task_id,
+                        agent=clean_agent,
+                        session_id=eff_session,
+                        boundary_kind=boundary_kind,
+                        summary=summary,
+                        raw_body=raw_episode or summary,
+                        content_sha256=ep_sha256,
+                        created_at=ts_now,
+                        anchor_snapshot_json=_canonical_json(snapshot),
+                        _locked=True,
+                    )
+                    if not ep_res["created"]:
+                        saved = ep_res["episode"]
+
+                if saved is not None:
+                    record = validate_imported_fold_episode(saved)
+                    if record["content_sha256"] != ep_sha256:
+                        raise FoldConflictError(f"fold_key {fold_key!r} already recorded with different content")
+                    stored = json.loads(record["anchor_snapshot_json"])
+                    if episode_id == legacy_id:
+                        # Old episodes stored only dead-end evidence. An anchored candidate
+                        # cannot safely be reconstructed from the current workspace.
+                        snapshot["candidate_anchors"] = [[] for _ in candidate_specs]
+                        snapshot["dead_ends"] = stored
+                    else:
+                        if stored["fold_key"] != fold_key or stored["payload_sha256"] != payload_sha256:
+                            raise FoldConflictError(f"fold_key {fold_key!r} already recorded with a different payload")
+                        snapshot = stored
+                    if (
+                        [len(group) for group in snapshot["candidate_anchors"]]
+                        != [len(ent["anchors"]) for _, ent in candidate_specs]
+                        or set(snapshot["dead_ends"]) != seen_hkeys
+                    ):
+                        raise FoldConflictError(f"incomplete original anchor snapshot for fold_key {fold_key!r}")
+                    clean_agent, eff_session = record["agent"], record["session_id"]
 
                 # Step B: Single atomic commit point in `entries.db`.
                 proposed_ids_out: list[str] = []
-                for (_raw_item, val_ent), pre_ancs in zip(candidate_specs, resolved_cand_anchors):
+                for (_raw_item, val_ent), pre_ancs in zip(candidate_specs, snapshot["candidate_anchors"], strict=True):
                     ent_copy = dict(val_ent)
                     if not ent_copy.get("ref"):
                         ent_copy["ref"] = f"episode://{episode_id}"
@@ -692,19 +719,7 @@ def fold_context(
 
                 for vde in validated_dead_ends:
                     hkey = vde["hypothesis_key"]
-                    initial_de_status = "ACTIVE"
-                    if persisted_snap_map is not None:
-                        prior_ancs = persisted_snap_map.get(hkey)
-                        if isinstance(prior_ancs, list) and prior_ancs:
-                            canon_ancs = _sort_canonical_anchors(prior_ancs)
-                        else:
-                            # Pre-crash episode lacked an anchor snapshot -> never claim ACTIVE on current code!
-                            canon_ancs = fresh_de_snapshots[hkey]
-                            initial_de_status = "RETEST_NEEDED"
-                    else:
-                        canon_ancs = fresh_de_snapshots[hkey]
-
-                    ancs_json = _canonical_json(canon_ancs)
+                    ancs_json = _canonical_json(snapshot["dead_ends"][hkey])
                     de_id = compute_dead_end_id(project, task_id, hkey)
                     con.execute(
                         "INSERT INTO dead_ends("
@@ -732,7 +747,7 @@ def fold_context(
                             clean_agent,
                             eff_session,
                             vde["origin"],
-                            initial_de_status,
+                            "ACTIVE",
                             ancs_json,
                             ts_now,
                             ts_now,
@@ -871,21 +886,13 @@ def evaluate_dead_ends_ro(
             else:
                 saw_unknown = True
 
-        if d["status"] == "RETEST_NEEDED" and not ancs:
-            eff_status = "RETEST_NEEDED"
-        elif saw_confirmed_drift:
+        if saw_confirmed_drift or (d["status"] == "RETEST_NEEDED" and not ancs):
             eff_status = "RETEST_NEEDED"
         elif saw_unknown:
             eff_status = "ANCHOR_UNKNOWN"
-        elif d["status"] == "RETEST_NEEDED" and not changed_targets:
-            # Explicit crash-fallback `RETEST_NEEDED` without pre-crash snapshot or reverted exact match
-            eff_status = "ACTIVE"
         else:
             eff_status = "ACTIVE"
 
-        # If `status == 'RETEST_NEEDED'` came from missing pre-crash snapshot (`initial_de_status == 'RETEST_NEEDED'`
-        # recorded inside the same episode creation), keep it `RETEST_NEEDED` when `changed_targets` is empty ONLY if
-        # explicitly persisted without prior `ACTIVE`; otherwise live `VALID` anchors mean failed state matches.
         item = {
             "dead_end_id": d["dead_end_id"],
             "project": d["project"],
@@ -976,7 +983,7 @@ def _render_frame_sections(
     if unknown_de_lines:
         blocks.append("Verification Paused (anchor temporarily unparseable/unknown):\n" + "\n".join(unknown_de_lines))
     if committed_lines:
-        blocks.append("Verified Project Memory:\n" + "\n".join(committed_lines))
+        blocks.append("Confirmed Project Memory:\n" + "\n".join(committed_lines))
     if draft_line:
         blocks.append(draft_line)
     return "\n\n".join(blocks) + "\n"
@@ -1194,6 +1201,7 @@ def build_continuation_frame_ro(
                 now=now,
             )
             valid_ids: set[str] = eval_res["valid_ids"]
+            contested_ids = briefing._find_contested_ids_ro(con, valid_ids)
             valid_entries = [e for e in eval_res["entries"] if e["id"] in valid_ids]
 
             frontier: list[str] = []
@@ -1246,11 +1254,10 @@ def build_continuation_frame_ro(
 
             committed_lines: list[str] = []
             for ent in valid_entries:
-                if ent["kind"] == "state":
-                    committed_lines.append(f"- [state:{ent['name']}] {ent['text']}")
-                elif ent["kind"] in ("decision", "fact", "todo"):
+                if ent["kind"] in ("state", "decision", "fact", "todo"):
                     prefix = f"{ent['kind']}:{ent['name']}" if ent["name"] else ent["kind"]
-                    committed_lines.append(f"- [{prefix}] {ent['text']}")
+                    warning = " [contested]" if ent["id"] in contested_ids else ""
+                    committed_lines.append(f"- [{prefix}]{warning} {ent['text']}")
 
             text, k_front, k_act_de, k_ret_de, k_unk_de, trunc_items = _enforce_token_budget_with_counts(
                 {
@@ -1835,10 +1842,6 @@ def validate_imported_fold_episode(rec: dict) -> dict:
         raise ES.EntryValidationError(f"fold_episode.raw_body must be 1..{MAX_EPISODE_BODY_CHARS} characters")
 
     expected_ep_id, expected_sha = compute_episode_id(project, task_id, boundary_kind, summary, raw_body)
-    if ep_id != expected_ep_id:
-        raise ES.EntryValidationError(
-            f"fold_episode.episode_id mismatch for {ep_id!r}: expected {expected_ep_id!r}"
-        )
     if rec.get("content_sha256") != expected_sha:
         raise ES.EntryValidationError("fold_episode.content_sha256 mismatch")
 
@@ -1853,9 +1856,35 @@ def validate_imported_fold_episode(rec: dict) -> dict:
         snap_obj = json.loads(snap_raw, object_pairs_hook=store._reject_duplicate_json_keys)
     except json.JSONDecodeError as exc:
         raise ES.EntryValidationError("invalid fold_episode.anchor_snapshot_json") from exc
+    if not isinstance(snap_obj, dict):
+        raise ES.EntryValidationError("fold_episode.anchor_snapshot_json must encode an object")
+    versioned = snap_obj.get("version") == 2
+    if versioned:
+        fold_key = _clean_id_token(snap_obj.get("fold_key"), field="fold_episode.fold_key")
+        expected_ep_id = _fold_episode_id(fold_key)
+        digest = snap_obj.get("payload_sha256")
+        if not isinstance(digest, str) or not _SHA256_RE.fullmatch(digest):
+            raise ES.EntryValidationError("invalid fold_episode.payload_sha256")
+        groups = snap_obj.get("candidate_anchors")
+        if not isinstance(groups, list) or len(groups) > MAX_CANDIDATES_PER_FOLD:
+            raise ES.EntryValidationError("invalid fold_episode.candidate_anchors")
+        candidates = []
+        for idx, group in enumerate(groups):
+            if not isinstance(group, list):
+                raise ES.EntryValidationError("invalid candidate anchor group")
+            checked = [
+                _validate_anchor_item_for_import(a, field_prefix=f"fold_episode.candidate_anchors[{idx}][{i}]")
+                for i, a in enumerate(group)
+            ]
+            candidates.append(_sort_canonical_anchors(store._dedup_resolved_anchors(checked)))
+        snap_obj = snap_obj.get("dead_ends")
+    if ep_id != expected_ep_id:
+        raise ES.EntryValidationError(
+            f"fold_episode.episode_id mismatch for {ep_id!r}: expected {expected_ep_id!r}"
+        )
     if not isinstance(snap_obj, dict) or len(snap_obj) > MAX_DEAD_ENDS_PER_FOLD:
         raise ES.EntryValidationError("fold_episode.anchor_snapshot_json must encode a bounded mapping")
-    canon_snap: dict[str, list[dict]] = {}
+    canon_snap: dict = {}
     for hkey, alist in snap_obj.items():
         if not isinstance(hkey, str) or not hkey or redact.redact(hkey) != hkey:
             raise ES.EntryValidationError("invalid hypothesis key in fold_episode.anchor_snapshot_json")
@@ -1866,6 +1895,14 @@ def validate_imported_fold_episode(rec: dict) -> dict:
             for i, item in enumerate(alist)
         ]
         canon_snap[hkey] = _sort_canonical_anchors(checked_items)
+    if versioned:
+        canon_snap = {
+            "version": 2,
+            "fold_key": fold_key,
+            "payload_sha256": digest,
+            "candidate_anchors": candidates,
+            "dead_ends": canon_snap,
+        }
     if snap_raw != _canonical_json(canon_snap):
         raise ES.EntryValidationError("non-canonical fold_episode.anchor_snapshot_json")
 

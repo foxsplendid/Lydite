@@ -16,6 +16,7 @@ from collections import deque
 from pathlib import Path, PureWindowsPath
 
 from lydite import entry_schema as ES
+from lydite import anchors as ANC
 from lydite import invalidation, redact, store
 
 
@@ -974,6 +975,31 @@ def _parse_check_cmd(raw_cmd: str) -> list[str]:
     return argv
 
 
+def _matches_config_fact(row: sqlite3.Row, anchors: list[dict], roots: list[str]) -> bool:
+    """Reconstruct an exact, non-string scalar fact from the live file without executing code."""
+    if row["kind"] != "fact" or row["why"] or len(anchors) != 1:
+        return False
+    anchor = anchors[0]
+    if anchor["anchor_kind"] != "config_key" or not anchor["selector"]:
+        return False
+    status, _, target = invalidation._resolve_safe_anchor_target(anchor, roots)
+    if status != "ok" or target is None:
+        return False
+    rel = anchor["rel_path"]
+    selector = anchor["selector"]
+    analyzer = ANC.ConfigKeyAnalyzer()
+    parsed = ANC.VerificationCache().parse_file(target, rel, analyzer)
+    snapshot = analyzer.extract(parsed, tuple(selector))
+    if snapshot.status != "ok" or snapshot.sig_hash != anchor["sig_hash"]:
+        return False
+    value = parsed.payload
+    for segment in selector:
+        value = value[segment]
+    if value is not None and not isinstance(value, (bool, int, float)):
+        return False
+    return row["text"] == f"{rel}#{ANC.format_selector_display(selector)} = {json.dumps(value)}"
+
+
 def _evaluate_auto_verify_draft(
     con: sqlite3.Connection,
     row: sqlite3.Row,
@@ -981,7 +1007,7 @@ def _evaluate_auto_verify_draft(
     project_roots: dict[str, list[str]],
     ts: str,
 ) -> tuple[bool, str]:
-    """Check all 4 anti-laundering gates for a single draft entry."""
+    """Check the provenance gates and the claim itself before promotion."""
     eid = row["id"]
     proj = row["project"]
 
@@ -1053,6 +1079,16 @@ def _evaluate_auto_verify_draft(
         if trow is not None and trow["state"] in ("confirmed", "stale") and trow["origin"] == "user_stated":
             return False, "would_supersede_user_stated"
 
+    # A current anchor or a successful project-wide check alone cannot establish a claim.
+    if target_ids:
+        return False, "replacement_requires_owner"
+    if not _matches_config_fact(row, anchors, project_roots.get(proj, [])):
+        return False, "claim_requires_owner"
+    if con.execute(
+        "SELECT 1 FROM entry_sources WHERE entry_id = ? AND excerpt != '' AND excerpt != ? LIMIT 1",
+        (eid, row["text"]),
+    ).fetchone():
+        return False, "excerpt_requires_owner"
     return True, "ok"
 
 
@@ -1066,11 +1102,12 @@ def auto_verify_drafts(
 ) -> dict:
     """Deterministic whitelist pre-review for strictly anchored `tool_verified` drafts.
 
-    Dry-run by default (`run=False`). Enforces 4 anti-laundering gates:
+    Dry-run by default (`run=False`). Requires all of the following:
       1. `origin == 'tool_verified'` and unexpired;
       2. >= 1 live-verified non-drifted anchor and valid `depends_on` closure;
       3. No `retracts`/`contradicts` links or non-`external_doc` challenges;
-      4. Never auto-supersedes an active `user_stated` entry.
+      4. No replacement of existing entries.
+      5. The claim and any excerpts exactly match a live numeric, boolean or null configuration fact.
     Confirmed entries are audited with `reviewed_by = 'verifier'`.
     Optional `--check-cmd` is parsed with `shell=False` strictly from the explicit CLI argument.
     """

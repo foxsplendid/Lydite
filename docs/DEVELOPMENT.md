@@ -8,6 +8,7 @@ How changes to Lydite are branched, verified, and released.
 | --- | --- |
 | `main` | Public release branch; receives verified merges and annotated version tags. |
 | `develop` | Integration branch for ongoing engineering work. |
+| `research/cognitive-horizon`, `codex/cognitive-horizon` | Research prototype and isolated follow-up work. Use a dedicated data root. |
 | `feat/<topic>`, `fix/<topic>`, `refactor/<topic>`, `docs/<topic>` | Focused topic branches merged via `--no-ff`. |
 
 ## Commits
@@ -23,6 +24,8 @@ python -m compileall -q lydite eval tests
 python -m unittest discover -s tests -v
 python eval/continuity_eval.py
 python eval/ablation_runner.py --include-m4-plus
+python eval/history_transfer.py diagnose
+(cd benchmarks/evocodemem && python -B -m unittest discover -s tests -v)
 python -B browser-capture/tests/test_extension.py
 python tools/check_public_tree.py
 ```
@@ -30,3 +33,40 @@ python tools/check_public_tree.py
 - Every behavior fix must include a deterministic regression test in `tests/`.
 - Evaluation scripts (`eval/continuity_eval.py` and `eval/ablation_runner.py`) operate strictly inside isolated temporary directories and never read real user stores or agent logs.
 - Package version must stay synchronized across `lydite/__init__.py` and `pyproject.toml`.
+
+## Research checks
+
+`eval/continuity_eval.py` and the M4/M4+ cases in `eval/ablation_runner.py` are deterministic kernel checks. [EvoCodeMem](../benchmarks/evocodemem/README.md) runs a separate synthetic suite. Its default solver has access to fixture solutions. The [report](../benchmarks/evocodemem/results/BENCHMARK_REPORT.md) distinguishes cue exposure from observed violations and reports denominators.
+
+### Keyword handoff pilot
+
+Run `python -B eval/history_transfer.py diagnose` in a checkout with the four pinned Git revisions. The pilot reads historical source with `git show` and never imports it. Across three successive changes in this repository, five cases each start with three functions lacking a keyword. All failures are folded via MCP. A fresh server retrieves the handoff after the code changes. An independent AST check scores explicit parameter declarations. This check cannot establish runtime correctness.
+
+| Anchor | Still-valid failures retained / 10 | Unnecessary retests / 10 | Correctly reopened / 5 | Stale blocks / 5 |
+| --- | ---: | ---: | ---: | ---: |
+| `file_blob` | 0 | 10 | 5 | 0 |
+| `symbol_ast` | 5 | 5 | 5 | 0 |
+
+For a separate writer/reader smoke test, keep the repository and scorer outside the model context. Use a fresh reader for each condition and pass only the JSON from the preceding command. Use the same writer choices for every condition. The memory text cap is 600 estimated tokens per case. No API is called by the script.
+
+```sh
+python -B eval/history_transfer.py observe
+# Save the writer's JSON mapping in a scratch file outside the repository.
+python -B eval/history_transfer.py resume --condition symbol_ast < "$WRITER_JSON"
+# Save a fresh reader's answer mapping separately for each condition.
+python -B eval/history_transfer.py score < "$READER_JSON"
+```
+
+The writer selects previous failures to retain or skips a case. The reader chooses one function to inspect per case. An explicit `null` counts as an abstention. Missing case IDs are errors. Compare `cold`, `history` (all prior observations), `summary` (one sentence about selected failures), `file_blob` and `symbol_ast`. The last two generate frames from the same selections.
+
+In one same-model smoke test with fresh sessions, the writer retained 8 of 15 attempts. All eight selected functions changed, so both anchor types recommended the same eight retests. The five still-valid failures that structural checking could have retained had already been discarded by the writer.
+
+| Case | Saved by the writer | First choice in every reader condition |
+| --- | --- | --- |
+| capture | `_propose_validated_tx` | `_propose_validated_tx` |
+| evidence | `_session_trust_map_ro`, `fetch_entry_evidence_ro` | `fetch_entry_evidence_ro` |
+| lookup | `search_entries` | `search_entries` |
+| validation | `verify_anchor`, `scan_and_mark_stale` | `verify_anchor` |
+| visibility | `get_entry`, `search_entries` | `get_entry` |
+
+All five readers scored 5/5, including the cold start. Summed across the five cases, estimated memory tokens were 0 for cold start, 293 for history, 124 for a one-sentence summary, 625 for file anchors and 672 for symbol anchors. The excerpts exclude the common task and model response. Function names alone were informative. These cases exercise the protocol and do not establish a reader benefit. Use new repositories and independently tested patches to evaluate coding gains.

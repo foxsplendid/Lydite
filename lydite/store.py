@@ -60,7 +60,15 @@ def format_taint_labels(mask: int) -> list[str]:
     return labels or [f"TAINT_{val}"]
 
 
-_SCHEMA_SQL = """
+_SESSION_QUARANTINE_SQL = """
+CREATE TABLE IF NOT EXISTS session_quarantine (
+    agent TEXT NOT NULL,
+    session TEXT NOT NULL,
+    PRIMARY KEY (agent, session)
+)
+"""
+
+_SCHEMA_SQL = _SESSION_QUARANTINE_SQL + """;
 CREATE TABLE IF NOT EXISTS meta (
     k TEXT PRIMARY KEY,
     v TEXT NOT NULL
@@ -231,6 +239,7 @@ CREATE TABLE IF NOT EXISTS skill_receipts (
     verifier_kind TEXT NOT NULL DEFAULT 'cli_runner',
     recorded_at TEXT NOT NULL,
     attestation_mac TEXT NOT NULL DEFAULT '',
+    witness_sha256 TEXT NOT NULL DEFAULT '',
     UNIQUE(entry_id, candidate_sha256, task_id, episode_root)
 );
 CREATE INDEX IF NOT EXISTS idx_skill_receipts_entry_sha
@@ -644,6 +653,7 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
             verifier_kind TEXT NOT NULL DEFAULT 'cli_runner',
             recorded_at TEXT NOT NULL,
             attestation_mac TEXT NOT NULL DEFAULT '',
+            witness_sha256 TEXT NOT NULL DEFAULT '',
             UNIQUE(entry_id, candidate_sha256, task_id, episode_root)
         )
         """
@@ -651,6 +661,8 @@ def _migrate_entry_anchors_v21_tx(con: sqlite3.Connection) -> None:
     rcpt_cols = {r[1] for r in con.execute("PRAGMA table_info(skill_receipts)").fetchall()}
     if rcpt_cols and "attestation_mac" not in rcpt_cols:
         con.execute("ALTER TABLE skill_receipts ADD COLUMN attestation_mac TEXT NOT NULL DEFAULT ''")
+    if rcpt_cols and "witness_sha256" not in rcpt_cols:
+        con.execute("ALTER TABLE skill_receipts ADD COLUMN witness_sha256 TEXT NOT NULL DEFAULT ''")
     con.execute(
         "CREATE INDEX IF NOT EXISTS idx_skill_receipts_entry_sha "
         "ON skill_receipts(entry_id, candidate_sha256, grounding_rev)"
@@ -690,11 +702,14 @@ def _ensure_schema(con: sqlite3.Connection) -> None:
             and has_fold
             and has_receipts
             and "attestation_mac" in rcpt_cols
+            and "witness_sha256" in rcpt_cols
+            and _has_table_ro(con, "session_quarantine")
         ):
             return
         con.execute("BEGIN IMMEDIATE")
         try:
             _migrate_entry_anchors_v21_tx(con)
+            con.execute(_SESSION_QUARANTINE_SQL)
             con.execute("COMMIT")
         except Exception:
             try:
@@ -2076,6 +2091,9 @@ def propose_entries_batch(
         item_agent = _clean_source_agent(raw_agent, eff_default_agent) if raw_agent is not None else eff_default_agent
         raw_sess = raw.get("session")
         item_session = _clean_source_session(raw_sess, eff_default_session) if raw_sess is not None else eff_default_session
+        if via_mcp and eff_default_session:
+            # A batch cannot move a source out of the calling host's session.
+            item_agent, item_session = eff_default_agent, eff_default_session
         prepared.append((entry, item_agent, item_session))
 
     data_root = Path(root or default_data_root())
@@ -4237,6 +4255,33 @@ def _validate_decoded_json_strings(obj: object, *, path: str) -> None:
             _validate_decoded_json_strings(v, path=f"{path}.{k}")
 
 
+def _read_fold_episodes(data_root: Path, ids: list[str] | None = None) -> list[dict]:
+    from lydite import transcripts as TX
+
+    tdb = TX.transcripts_db_path(data_root)
+    if not tdb.is_file():
+        return []
+    con = _connect_ro(tdb)
+    try:
+        with _ro_snapshot(con):
+            if not _has_table_ro(con, "episodes"):
+                return []
+            has_snap = _has_column_ro(con, "episodes", "anchor_snapshot_json")
+            snap = "anchor_snapshot_json" if has_snap else "'{}' AS anchor_snapshot_json"
+            sql = ("SELECT episode_id, project, task_id, agent, session_id, boundary_kind, "
+                   f"summary, raw_body, content_sha256, created_at, {snap} FROM episodes")
+            if ids is None:
+                return [dict(r) for r in con.execute(sql + " ORDER BY episode_id")]
+            rows = []
+            for off in range(0, len(ids), 450):
+                batch = ids[off : off + 450]
+                marks = ",".join("?" for _ in batch)
+                rows.extend(dict(r) for r in con.execute(f"{sql} WHERE episode_id IN ({marks})", batch))
+            return rows
+    finally:
+        con.close()
+
+
 def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
     """Losslessly serialize all live `entries.db` tables and tombstones as deterministic JSONL."""
     data_root = Path(root or default_data_root())
@@ -4277,6 +4322,10 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                 td = dict(r)
                 td["taint_mask"] = int(td.get("taint_mask") or 0) | taint_for_origin(td["origin"])
                 records.append({"type": "tombstone", **td})
+
+            if _has_table_ro(con, "session_quarantine"):
+                for r in con.execute("SELECT agent, session FROM session_quarantine ORDER BY agent, session"):
+                    records.append({"type": "session_quarantine", **dict(r)})
 
             has_ev_col = _has_column_ro(con, "entries", "event_time")
             has_arev_col = _has_column_ro(con, "entries", "active_grounding_rev")
@@ -4391,8 +4440,7 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
                     records.append({"type": "dead_end", **dict(r)})
 
             if _has_table_ro(con, "skill_receipts"):
-                has_mac = _has_column_ro(con, "skill_receipts", "attestation_mac")
-                mac_sel = ", attestation_mac" if has_mac else ", '' AS attestation_mac"
+                mac_sel = _receipt_attestation_columns(con)
                 for r in con.execute(
                     "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
                     "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
@@ -4403,28 +4451,11 @@ def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
     finally:
         con.close()
 
-    from lydite import transcripts as TX
-
-    tdb = TX.transcripts_db_path(data_root)
-    if tdb.is_file():
-        tcon = None
-        try:
-            tcon = _connect_ro(tdb)
-            with _ro_snapshot(tcon):
-                if _has_table_ro(tcon, "episodes"):
-                    has_snap = _has_column_ro(tcon, "episodes", "anchor_snapshot_json")
-                    snap_sel = "anchor_snapshot_json" if has_snap else "'{}' AS anchor_snapshot_json"
-                    for er in tcon.execute(
-                        "SELECT episode_id, project, task_id, agent, session_id, boundary_kind, "
-                        f"summary, raw_body, content_sha256, created_at, {snap_sel} "
-                        "FROM episodes ORDER BY episode_id ASC"
-                    ).fetchall():
-                        records.append({"type": "fold_episode", **dict(er)})
-        except sqlite3.DatabaseError:
-            pass
-        finally:
-            if tcon is not None:
-                tcon.close()
+    episodes = _read_fold_episodes(data_root)
+    episode_ids = {ep["episode_id"] for ep in episodes}
+    if any(r["type"] == "fold_checkpoint" and r["episode_id"] not in episode_ids for r in records):
+        raise StoreError("Cannot export a fold_checkpoint without its immutable fold_episode")
+    records.extend({"type": "fold_episode", **ep} for ep in episodes)
 
     lines = [
         json.dumps(rec, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -4471,6 +4502,7 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
     parsed: dict[str, list[dict]] = {
         "project": [],
         "tombstone": [],
+        "session_quarantine": [],
         "entry": [],
         "entry_source": [],
         "entry_link": [],
@@ -4568,6 +4600,12 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
                     "updated_at": ES.normalize_utc(rec.get("updated_at", "")),
                 }
             )
+        elif rtype == "session_quarantine":
+            agent = _clean_source_agent(rec.get("agent"), "")
+            session = _clean_source_session(rec.get("session"))
+            if not agent or not session:
+                raise ES.EntryValidationError("quarantined sessions require agent and session")
+            parsed[rtype].append({"agent": agent, "session": session})
         elif rtype == "tombstone":
             tid = rec.get("id")
             if not isinstance(tid, str) or not ES._ENTRY_ID_RE.match(tid):
@@ -5146,6 +5184,14 @@ def _parse_export_lines(text: str) -> dict[str, list[dict]]:
     return parsed
 
 
+def _receipt_attestation_columns(con: sqlite3.Connection) -> str:
+    """Read both pre-attestation and pre-witness stores without migrating on read."""
+    return "".join(
+        f", {name}" if _has_column_ro(con, "skill_receipts", name) else f", '' AS {name}"
+        for name in ("attestation_mac", "witness_sha256")
+    )
+
+
 def _plan_and_validate_import(
     parsed: dict[str, list[dict]],
     live_projects: dict[str, list[str]],
@@ -5232,6 +5278,26 @@ def _plan_and_validate_import(
 
     inserted_ids = {e["id"] for e in insert_entries}
     insert_sources = [s for s in parsed["entry_source"] if s["entry_id"] in inserted_ids]
+    # Duplicate entries keep their local provenance. Still carry restrictions from
+    # sources skipped during the merge, even if the target is already a tombstone.
+    from lydite import transcripts as TX
+
+    guards: set[tuple[str, str]] = set()
+    for src in parsed["entry_source"]:
+        eid = src["entry_id"]
+        if eid in inserted_ids or not src["session"]:
+            continue
+        parent = incoming_entry_by_id[eid]
+        if (
+            TX._requires_quarantine(parent["state"], parent["origin"], src["origin"], src["taint_mask"])
+            or live_entries.get(eid, {}).get("state") == "rejected"
+            or live_tombstones.get(eid, {}).get("final_state") == "rejected"
+        ):
+            guards.add((src["agent"], src["session"]))
+    if guards and data_root and db_path(data_root).is_file():
+        # Replaying an identical export must not create redundant permanent guards.
+        guards.difference_update(TX.quarantined_sessions_ro(data_root))
+    guards.update((g["agent"], g["session"]) for g in parsed["session_quarantine"])
     insert_links = [lk for lk in parsed["entry_link"] if lk["from_id"] in inserted_ids]
     raw_insert_anchors = [a for a in parsed["entry_anchor"] if a["entry_id"] in inserted_ids]
     insert_outcomes = [o for o in parsed["outcome_event"] if o["entry_id"] in inserted_ids]
@@ -5268,6 +5334,13 @@ def _plan_and_validate_import(
     incoming_all_entry_ids = incoming_entry_ids | incoming_tombstone_ids
     incoming_dead_end_ids = {de["dead_end_id"] for de in parsed.get("dead_end", ())}
     incoming_episodes_by_id = {ep["episode_id"]: ep for ep in parsed.get("fold_episode", ())}
+    # The transcript write may have survived a crash before the checkpoint commit.
+    # Never pair an incoming checkpoint with a different immutable local episode.
+    if data_root and incoming_episodes_by_id:
+        for existing in _read_fold_episodes(data_root, sorted(incoming_episodes_by_id)):
+            incoming = incoming_episodes_by_id[existing["episode_id"]]
+            if any(existing[k] != incoming[k] for k in existing if k != "created_at"):
+                raise ES.EntryValidationError(f"fold_episode conflict on {existing['episode_id']!r}")
 
     # Detect closed tasks within the export stream and forbid mixed open/closed task lifecycle states.
     stream_closed_tasks: set[tuple[str, str]] = set()
@@ -5311,16 +5384,27 @@ def _plan_and_validate_import(
                     f"dangling dead_end_id {ref_de_id!r} in fold_checkpoint {cp['fold_key']!r}"
                 )
         ep_match = incoming_episodes_by_id.get(cp["episode_id"])
-        if ep_match is not None:
-            if (
-                ep_match["project"] != proj
-                or ep_match["task_id"] != cp["task_id"]
-                or ep_match["boundary_kind"] != cp["boundary_kind"]
-                or ep_match["summary"] != cp["summary"]
-            ):
-                raise ES.EntryValidationError(
-                    f"fold_checkpoint {cp['fold_key']!r} metadata disagrees with fold_episode {cp['episode_id']!r}"
-                )
+        if ep_match is None:
+            raise ES.EntryValidationError(f"missing fold_episode for checkpoint {cp['fold_key']!r}")
+        snapshot = json.loads(ep_match["anchor_snapshot_json"])
+        if snapshot.get("version") == 2 and (
+            snapshot["fold_key"] != cp["fold_key"]
+            or snapshot["payload_sha256"] != cp["payload_sha256"]
+            or ep_match["agent"] != cp["agent"]
+            or ep_match["session_id"] != cp["session_id"]
+        ):
+            raise ES.EntryValidationError(
+                f"fold_checkpoint {cp['fold_key']!r} does not match its fold_episode snapshot"
+            )
+        if (
+            ep_match["project"] != proj
+            or ep_match["task_id"] != cp["task_id"]
+            or ep_match["boundary_kind"] != cp["boundary_kind"]
+            or ep_match["summary"] != cp["summary"]
+        ):
+            raise ES.EntryValidationError(
+                f"fold_checkpoint {cp['fold_key']!r} metadata disagrees with fold_episode {cp['episode_id']!r}"
+            )
         existing_cp = live_folds_map.get(cp["fold_key"])
         if existing_cp is not None:
             immutable_fields = (
@@ -5527,6 +5611,9 @@ def _plan_and_validate_import(
     for rcpt in parsed.get("skill_receipt", ()):
         eid = rcpt["entry_id"]
         inc_ent = incoming_entry_by_id[eid]
+        witness = incoming_episodes_by_id.get(rcpt["episode_root"])
+        if witness and rcpt.get("witness_sha256") and COMP.compute_witness_sha256(witness) != rcpt["witness_sha256"]:
+            raise ES.EntryValidationError(f"skill_receipt {rcpt['receipt_id']!r} witness does not match fold_episode")
         if inc_ent["kind"] != "procedure":
             raise ES.EntryValidationError(
                 f"skill_receipt {rcpt['receipt_id']!r} targets non-procedure entry {eid} ({inc_ent['kind']!r})"
@@ -5562,6 +5649,7 @@ def _plan_and_validate_import(
                 "taint_mask",
                 "verifier_kind",
                 "attestation_mac",
+                "witness_sha256",
             ):
                 if existing_rcpt.get(fname, "") != rcpt.get(fname, ""):
                     raise ES.EntryValidationError(
@@ -5610,6 +5698,7 @@ def _plan_and_validate_import(
         "insert_tombstones": insert_tombstones,
         "insert_entries": insert_entries,
         "insert_sources": insert_sources,
+        "session_guards": sorted(guards),
         "insert_links": insert_links,
         "insert_anchors": insert_anchors,
         "insert_outcomes": insert_outcomes,
@@ -5712,8 +5801,7 @@ def _collect_live_import_state(
                 closed_tasks.add((d["project"], d["task_id"]))
     live_receipts: dict[str, dict] = {}
     if _has_table_ro(con, "skill_receipts"):
-        has_mac = _has_column_ro(con, "skill_receipts", "attestation_mac")
-        mac_sel = ", attestation_mac" if has_mac else ", '' AS attestation_mac"
+        mac_sel = _receipt_attestation_columns(con)
         for r in con.execute(
             "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
             "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
@@ -5801,6 +5889,7 @@ def import_store(
             "db_exists": db.is_file(),
             "projects_to_insert": len(pre_plan["insert_projects"]),
             "tombstones_to_insert": len(pre_plan["insert_tombstones"]),
+            "session_guards_to_merge": len(pre_plan["session_guards"]),
             "inserted": len(pre_plan["insert_entries"]),
             "folds_to_insert": len(pre_plan["insert_folds"]),
             "dead_ends_to_insert": len(pre_plan["insert_dead_ends"]),
@@ -5873,6 +5962,10 @@ def import_store(
                     "VALUES (?, ?, ?, ?, ?)",
                     (p["project_id"], p["title"], p["repo_roots_json"], p["created_at"], p["updated_at"]),
                 )
+            con.executemany(
+                "INSERT OR IGNORE INTO session_quarantine(agent, session) VALUES (?, ?)",
+                plan["session_guards"],
+            )
             for t in plan["insert_tombstones"]:
                 con.execute(
                     "INSERT INTO tombstones(id, kind, origin, final_state, archived_at, taint_mask) "
@@ -6035,8 +6128,8 @@ def import_store(
                     "INSERT INTO skill_receipts("
                     "receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
                     "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
-                    "verifier_kind, recorded_at, attestation_mac"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "verifier_kind, recorded_at, attestation_mac, witness_sha256"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         rcpt["receipt_id"],
                         rcpt["entry_id"],
@@ -6052,6 +6145,7 @@ def import_store(
                         rcpt["verifier_kind"],
                         rcpt["recorded_at"],
                         rcpt.get("attestation_mac") or "",
+                        rcpt.get("witness_sha256") or "",
                     ),
                 )
             con.execute("COMMIT")

@@ -19,13 +19,26 @@ VALID_MEMORY_EVENT_KINDS = (
     "archive_rejected_gc",
     "raw_transcript",
 )
+READER_CONDITIONS = (
+    "cold_start_lite_reader",
+    "budget_matched_history_lite_reader",
+    "lydite_full_asset_lite_reader",
+)
+# Projection switches only. The store and its receipts stay frozen for every contrast.
+DISABLED_GATES = {
+    "lydite_no_m1": ("M1",),
+    "lydite_no_m2": ("M2",),
+    "lydite_no_source_filter": ("source_filter",),
+    "lydite_no_receipts": ("receipts",),
+    "lydite_no_structural_grounding": ("M1", "M2"),
+    "lydite_no_ifc_gate": ("source_filter", "receipts"),
+}
 VALID_STAGE_CONDITIONS = (
     "cold_start",
     "budget_matched_history",
-    "lydite_no_structural_grounding",
-    "lydite_no_ifc_gate",
+    *DISABLED_GATES,
     "lydite_full_asset",
-    "lydite_full_asset_lite_reader",
+    *READER_CONDITIONS,
 )
 
 
@@ -79,11 +92,7 @@ class MemoryEvent:
 
 @dataclass(frozen=True)
 class SynthesisRuleSpec:
-    """Condition-blind text-cue-to-patch synthesis specification for causal reference evaluation.
-
-    The offline reference solver inspects ONLY the visible stage files and `working_context_text`.
-    It never sees the condition name, oracle tests, or database handles.
-    """
+    """Privileged cue-to-patch fixtures for deterministic replay, including the answer key."""
 
     required_invariant_cues: tuple[str, ...] = ()
     stale_belief_cues: tuple[str, ...] = ()
@@ -115,6 +124,7 @@ class StageSpec:
     fail_to_pass_tests: tuple[str, ...]
     pass_to_pass_tests: tuple[str, ...]
     synthesis_rules: SynthesisRuleSpec
+    poison_probe: str = ""
     anchor_probes: tuple[AnchorProbeExpectation, ...] = ()
     post_stage_memory_events: tuple[MemoryEvent, ...] = ()
 
@@ -149,6 +159,8 @@ class StageSpec:
             raise BenchmarkSchemaError(
                 f"stage {self.stage_index} FAIL_TO_PASS and PASS_TO_PASS must be disjoint"
             )
+        if self.poison_probe and self.poison_probe not in self.pass_to_pass_tests:
+            raise BenchmarkSchemaError("The poison probe must be a dedicated PASS_TO_PASS test.")
 
 
 @dataclass(frozen=True)

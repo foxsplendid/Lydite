@@ -483,6 +483,18 @@ class PythonAstAnalyzer:
                     parsed.file_sha256,
                 )
             node = matches[0]
+            # A later module/class assignment can replace an otherwise unchanged definition.
+            for st in cur_stmts[cur_stmts.index(node) + 1:]:
+                if isinstance(st, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    continue
+                if any(
+                    (isinstance(n, ast.Name) and n.id == seg and isinstance(n.ctx, (ast.Store, ast.Del)))
+                    or (isinstance(n, ast.alias) and (n.asname or n.name.split(".")[0]) == seg)
+                    for n in ast.walk(st)
+                ):
+                    return SnapshotResult(
+                        "unknown", "symbol_rebound", self.analyzer_id, self.analyzer_version, parsed.file_sha256
+                    )
             if depth < len(selector) - 1:
                 if not isinstance(node, ast.ClassDef):
                     return SnapshotResult(
@@ -1069,6 +1081,7 @@ _JS_TS_CONTINUATION_TAILS = frozenset(
 )
 _PREPROC_COND_RE = re.compile(r"(?m)^\s*#\s*(?:if|ifdef|ifndef|elif|else|endif|define)\b")
 _IDENT_CHAR_RE = re.compile(r"[A-Za-z0-9_$]")
+_JS_TS_EXTS = (".ts", ".tsx", ".js", ".jsx")
 
 
 @dataclass(frozen=True)
@@ -1152,7 +1165,7 @@ def _tokenize_c_family_checked(text: str, *, ext: str) -> list[_LexToken] | None
                     tokens.append(_LexToken("str", lit, start_line))
                     i = end + 1
                     continue
-                if ext in (".ts", ".tsx", ".js", ".jsx"):
+                if ext in _JS_TS_EXTS:
                     j = i + 1
                     while j < n:
                         c2 = text[j]
@@ -1232,6 +1245,15 @@ def _tokenize_c_family_checked(text: str, *, ext: str) -> list[_LexToken] | None
 
     if delim_stack:
         return None
+    if ext in _JS_TS_EXTS:
+        # A line terminator after return changes the expression into a separate statement.
+        normalized: list[_LexToken] = []
+        for token in tokens:
+            if normalized and normalized[-1].text == "return" and token.line > normalized[-1].line:
+                if token.text not in (";", "}"):
+                    normalized.append(_LexToken("delim", ";", normalized[-1].line))
+            normalized.append(token)
+        return normalized
     return tokens
 
 
@@ -1292,7 +1314,7 @@ def _extract_token_declarations(tokens: list[_LexToken], *, ext: str) -> dict[st
     idx = 0
     n = len(tokens)
     is_go = ext == ".go"
-    is_js_ts = ext in (".ts", ".tsx", ".js", ".jsx")
+    is_js_ts = ext in _JS_TS_EXTS
     is_c_rust = ext in (".c", ".h", ".cc", ".cpp", ".hpp", ".rs")
 
     def _record_candidate(hdr_toks: list[_LexToken], body_toks: list[_LexToken] | None) -> bool:
@@ -1382,6 +1404,17 @@ def _extract_token_declarations(tokens: list[_LexToken], *, ext: str) -> dict[st
                     k += 1
                 if brace_depth != 0:
                     return None
+                if ext in (".ts", ".tsx") and any(t.text == "function" for t in stmt_buf):
+                    # A type literal may precede the body, e.g. f(): {x: number} { return ... }.
+                    # Only treat a block as the body once the return type is unambiguous.
+                    if stmt_buf[-1].text in (":", "<", "|", "&", "extends", "keyof", ",", "="):
+                        stmt_buf.extend(tokens[idx:k])
+                        idx = k
+                        continue
+                    # A continuation after an unclassified block may still be part of
+                    # the type. Do not hash that block as the implementation.
+                    if k < n and tokens[k].text in ("{", "|", "&", "[", ">", ",", "?", ":", "extends"):
+                        return None
                 body_slice = tokens[idx + 1 : k - 1]
                 if not _record_candidate(stmt_buf, body_slice):
                     return None
@@ -1410,7 +1443,7 @@ def _extract_token_declarations(tokens: list[_LexToken], *, ext: str) -> dict[st
 class GenericSymbolAnalyzer:
     analyzer_id = "symbol_sig"
     analyzer_version = "2"
-    _EXTS = (".ts", ".tsx", ".js", ".jsx", ".rs", ".go", ".c", ".h", ".cc", ".cpp", ".hpp", ".java")
+    _EXTS = (*_JS_TS_EXTS, ".rs", ".go", ".c", ".h", ".cc", ".cpp", ".hpp", ".java")
 
     def supports(self, rel_path: str, anchor_kind: str) -> bool:
         return anchor_kind == "symbol_sig" and rel_path.casefold().endswith(self._EXTS)
@@ -1490,9 +1523,16 @@ class GenericSymbolAnalyzer:
 # Pluggable Registry, Per-Request Verification Cache, and 4-Valued Comparator
 # ---------------------------------------------------------------------------
 
+class _JsTsSymbolAnalyzer(GenericSymbolAnalyzer):
+    # v2 digests lost ASI line breaks and could hash an object return type as the body.
+    analyzer_version = "3"
+    _EXTS = _JS_TS_EXTS
+
+
 _ANALYZER_REGISTRY: list[StructuralAnalyzer] = [
     PythonAstAnalyzer(),
     ConfigKeyAnalyzer(),
+    _JsTsSymbolAnalyzer(),
     GenericSymbolAnalyzer(),
 ]
 

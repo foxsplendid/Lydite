@@ -16,7 +16,7 @@ from harness.solvers import (
     CommandLLMSolver,
     ContextDrivenSynthesisSolver,
     OpenAICompatibleLLMSolver,
-    PolicySolver,
+    BenchmarkSolver,
 )
 from trajectories import load_all_canonical_trajectories
 
@@ -30,7 +30,7 @@ def _split_cmd_argv(raw_cmd: str, *, flag_name: str) -> list[str]:
     return argv
 
 
-def _build_solver_from_args(args: argparse.Namespace) -> tuple[PolicySolver, PolicySolver]:
+def _build_solver_from_args(args: argparse.Namespace) -> tuple[BenchmarkSolver, BenchmarkSolver]:
     if args.solver == "reference":
         s = ContextDrivenSynthesisSolver()
         return s, s
@@ -80,13 +80,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser(
         "run",
-        help="Execute Track A + Track B + Stage-T 5-way causal ablation and write results",
+        help="Execute Track A + Track B + Stage-T paired comparisons and write results",
     )
     p_run.add_argument(
         "--solver",
         choices=("reference", "openai", "command"),
         default="reference",
-        help="Stage solver backend (default: condition-blind reference synthesis solver)",
+        help="Backend (default: privileged fixture replay with supplied patches)",
     )
     p_run.add_argument("--model", default=None, help="Primary LLM model name for --solver=openai")
     p_run.add_argument(
@@ -108,7 +108,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument(
         "--out-dir",
         default=str(Path(__file__).resolve().parent.parent / "results"),
-        help="Output directory for JSONL ledger, summary JSON, and Markdown report",
+        help="Output directory for JSON ledger, summary JSON, and Markdown report",
     )
     return p
 
@@ -149,7 +149,8 @@ def main(argv: list[str] | None = None) -> int:
                     "total_trajectories": summary["total_trajectories"],
                     "total_stage_tasks": summary["total_stage_tasks"],
                     "track_a_longitudinal_pass_pct": summary["track_a_longitudinal_pass_pct"],
-                    "stage_t_causal_deltas": summary["track_a_stage_t_ablation"]["causal_attribution_deltas"],
+                    "solver_mode": summary["solver_mode"],
+                    "paired_differences_pp": summary["track_a_stage_t_ablation"]["paired_differences_pp"],
                     "reconsolidation_macro_f1": summary["structural_reconsolidation"]["macro_f1"],
                 },
                 indent=2,

@@ -360,7 +360,8 @@ TOOLS = [
         "description": (
             "Idempotently fold an active working episode into immutable transcripts.db + entries.db "
             "(draft candidate_entries, anchor-grounded dead_ends, and active_frontier) and return a "
-            "bounded <=1,200-token ContinuationFrame."
+            "ContinuationFrame. max_tokens bounds estimated tokens in the text block (default 1,200), "
+            "excluding structured metadata."
         ),
         "inputSchema": {
             "type": "object",
@@ -422,8 +423,9 @@ TOOLS = [
     {
         "name": "get_continuation_frame",
         "description": (
-            "Return the lock-free (?mode=ro), token-bounded ContinuationFrame for a project/task, "
-            "automatically unblocking drifted dead-ends from ACTIVE to RETEST_NEEDED."
+            "Return the lock-free (?mode=ro) ContinuationFrame for a project/task, automatically "
+            "unblocking drifted dead-ends from ACTIVE to RETEST_NEEDED. max_tokens bounds the estimated "
+            "text block, excluding structured metadata."
         ),
         "inputSchema": {
             "type": "object",
@@ -721,10 +723,8 @@ class MCPServer:
     def _tool_record_outcome(self, args: dict, meta: dict) -> dict:
         entry_id = args.get("entry_id")
         outcome = args.get("outcome")
-        if args.get("session") is not None:
-            session = _require_optional_str(args.get("session"), "session") or ""
-        else:
-            session = self._effective_session(meta)
+        body_session = _require_optional_str(args.get("session"), "session")
+        session = self._effective_session(meta) or body_session or ""
         return store.record_outcome(self._root(), entry_id, outcome, session=session)
 
     def _tool_fold_context(self, args: dict, meta: dict) -> dict:
@@ -732,11 +732,9 @@ class MCPServer:
         if isinstance(raw_max, bool) or not isinstance(raw_max, int):
             raise ES.EntryValidationError("max_tokens must be an integer")
         now_arg = _require_optional_str(args.get("now"), "now")
-        if args.get("session") is not None:
-            session = _require_optional_str(args.get("session"), "session") or ""
-        else:
-            session = self._effective_session(meta)
         payload = dict(args)
+        body_session = _require_optional_str(payload.pop("session", None), "session")
+        session = self._effective_session(meta) or body_session or ""
         raw_cands = payload.get("candidate_entries")
         if isinstance(raw_cands, list):
             norm_cands = []
@@ -899,7 +897,13 @@ class MCPServer:
                         "isError": True,
                     },
                 }
-            serialized = json.dumps(structured, ensure_ascii=False)
+            # Do not echo the full JSON alongside its own budgeted continuation text.
+            if name == "fold_context":
+                serialized = structured["continuation_frame"]["text"]
+            elif name == "get_continuation_frame":
+                serialized = structured["text"]
+            else:
+                serialized = json.dumps(structured, ensure_ascii=False)
             return {
                 "jsonrpc": "2.0",
                 "id": mid,

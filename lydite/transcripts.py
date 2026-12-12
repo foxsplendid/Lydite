@@ -222,6 +222,19 @@ def _normalize_guard_agent(raw_agent: object) -> str:
     return _GUARD_AGENT_ALIASES.get(cleaned, cleaned)
 
 
+def _requires_quarantine(state: str, ent_origin: str, src_origin: str, mask: int) -> bool:
+    return (
+        state == "rejected"
+        or ent_origin == "external_doc"
+        or src_origin == "external_doc"
+        or bool(mask & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED))
+    )
+
+
+def _guard_agent_matches(source: str, target: str) -> bool:
+    return source == target or source not in _NATIVE_TRANSCRIPT_AGENTS or target not in _NATIVE_TRANSCRIPT_AGENTS
+
+
 def _session_trust_map_ro(
     data_root: Path,
     session_keys: list[tuple[str, str]],
@@ -230,20 +243,25 @@ def _session_trust_map_ro(
     entries_db = store.db_path(data_root)
     if not session_keys or not entries_db.is_file():
         return {}
-    session_ids = sorted({sid for _ag, sid in session_keys if sid})
-    if not session_ids:
-        return {}
 
     con = None
+    archived_agents: dict[str, set[str]] = {}
     rows_by_session: dict[str, list[tuple[str, str, str, str, int]]] = {}
     try:
         con = store._connect_ro(entries_db)
         with store._ro_snapshot(con):
+            archived = store._has_table_ro(con, "session_quarantine")
+            session_ids = sorted({sid for _ag, sid in session_keys if sid})
             has_src_tm = store._has_column_ro(con, "entry_sources", "taint_mask")
             tm_sel = "s.taint_mask" if has_src_tm else "0 AS taint_mask"
             for off in range(0, len(session_ids), 450):
                 batch = session_ids[off : off + 450]
                 ph = ", ".join("?" for _ in batch)
+                if archived:
+                    for r in con.execute(
+                        f"SELECT agent, session FROM session_quarantine WHERE session IN ({ph})", batch,
+                    ):
+                        archived_agents.setdefault(r["session"], set()).add(_normalize_guard_agent(r["agent"]))
                 for r in con.execute(
                     f"SELECT s.agent, s.session, s.origin AS src_origin, {tm_sel}, e.state, e.origin AS ent_origin "
                     "FROM entry_sources s "
@@ -260,34 +278,22 @@ def _session_trust_map_ro(
                             int(r["taint_mask"] or 0),
                         )
                     )
-    except sqlite3.DatabaseError:
-        return {}
     finally:
         if con is not None:
             con.close()
 
     out: dict[tuple[str, str], dict[str, int | bool]] = {}
     for agent, session_id in session_keys:
-        cand_rows = rows_by_session.get(session_id)
-        if not cand_rows:
-            continue
         norm_t = _normalize_guard_agent(agent)
+        archived = any(_guard_agent_matches(a, norm_t) for a in archived_agents.get(session_id, ()))
         matched = [
             (state, ent_origin, src_origin, src_tm)
-            for norm_s, state, ent_origin, src_origin, src_tm in cand_rows
-            if norm_s == norm_t
-            or norm_s not in _NATIVE_TRANSCRIPT_AGENTS
-            or norm_t not in _NATIVE_TRANSCRIPT_AGENTS
+            for norm_s, state, ent_origin, src_origin, src_tm in rows_by_session.get(session_id, ())
+            if _guard_agent_matches(norm_s, norm_t)
         ]
-        if not matched:
+        if not matched and not archived:
             continue
-        has_untrusted = any(
-            ent_origin == "external_doc"
-            or src_origin == "external_doc"
-            or (src_tm & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED)) != 0
-            or state == "rejected"
-            for state, ent_origin, src_origin, src_tm in matched
-        )
+        has_untrusted = archived or any(_requires_quarantine(*row) for row in matched)
         active_confirmed = sum(
             1
             for state, ent_origin, src_origin, src_tm in matched
@@ -303,6 +309,27 @@ def _session_trust_map_ro(
             "superseded_entries": superseded_count,
         }
     return out
+
+
+def quarantined_sessions_ro(data_root: Path) -> set[tuple[str, str]]:
+    """Include both live source guards and the session keys retained after archival."""
+    con = store._connect_ro(store.db_path(data_root))
+    try:
+        with store._ro_snapshot(con):
+            tm = "s.taint_mask" if store._has_column_ro(con, "entry_sources", "taint_mask") else "0"
+            blocked = {
+                (agent, sid)
+                for agent, sid, state, origin, source, mask in con.execute(
+                    f"SELECT s.agent, s.session, e.state, e.origin, s.origin, {tm} "
+                    "FROM entry_sources s JOIN entries e ON e.id = s.entry_id WHERE s.session != ''"
+                )
+                if _requires_quarantine(state, origin, source, mask)
+            }
+            if store._has_table_ro(con, "session_quarantine"):
+                blocked.update(map(tuple, con.execute("SELECT agent, session FROM session_quarantine")))
+            return blocked
+    finally:
+        con.close()
 
 
 def search_transcripts_ro(
@@ -544,9 +571,12 @@ def fetch_entry_evidence_ro(
     toks = [t.casefold() for t in (query or "").split() if len(t) >= 2]
     con = None
     try:
+        trust = _session_trust_map_ro(data_root, session_keys)
         con = store._connect_ro(db)
         with store._ro_snapshot(con):
             for agent, session in session_keys:
+                if trust.get((agent, session), {}).get("quarantine"):
+                    continue
                 row = con.execute(
                     "SELECT title, session_at, captured_at, user_body, assistant_body "
                     "FROM sessions WHERE agent = ? AND session_id = ?",

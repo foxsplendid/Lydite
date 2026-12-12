@@ -18,7 +18,7 @@ import sys
 import tempfile
 import unicodedata
 from pathlib import Path, PurePosixPath
-from typing import Mapping, Sequence
+from typing import Mapping, NamedTuple, Sequence
 
 from lydite import anchors as ANC
 from lydite import entry_schema as ES
@@ -88,21 +88,6 @@ _ALLOWED_EXTERNAL_VERIFIER_STEMS = frozenset({
     "tsc",
     "deno",
     "bun",
-})
-_GENERIC_BINDING_TOKENS = frozenset({
-    "python",
-    "python3",
-    "exe",
-    "run",
-    "execute",
-    "the",
-    "and",
-    "for",
-    "with",
-    "from",
-    "all",
-    "src",
-    "bin",
 })
 _INLINE_EVAL_FLAGS: dict[str, frozenset[str]] = {
     "node": frozenset({"-e", "--eval"}),
@@ -232,12 +217,30 @@ def get_or_create_runner_key(root: Path | str | None) -> bytes:
     return new_key
 
 
+def compute_witness_sha256(source: Mapping[str, object]) -> str:
+    """Bind the exact source and role-separated text, independent of public content checksums."""
+    fields = ["project", "agent", "session_id"]
+    if "episode_id" in source:
+        kind = "episode"
+        fields.extend(["episode_id", "task_id", "boundary_kind", "summary", "raw_body"])
+    else:
+        kind = "session"
+        fields.extend(["title", "user_body", "assistant_body"])
+    material = ["lyd-witness-v1", kind, *(source[field] for field in fields)]
+    payload = json.dumps(material, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def compute_receipt_mac(key: bytes, rcpt: Mapping[str, object]) -> str:
     """Compute collision-free HMAC-SHA256 attestation over canonical `skill_receipt` fields."""
     if not isinstance(key, (bytes, bytearray)) or len(key) != 32:
         raise SkillCompilationError("runner HMAC key must be 32 bytes")
+    witness_sha = rcpt.get("witness_sha256")
+    if not isinstance(witness_sha, str) or not _SHA256_LC_RE.fullmatch(witness_sha):
+        raise SkillCompilationError("runner receipt requires a signed source witness")
     canonical_tuple = [
-        "lyd-rcpt-mac-v1",
+        "lyd-rcpt-mac-v2",
+        witness_sha,
         str(rcpt["receipt_id"]),
         str(rcpt["entry_id"]),
         str(rcpt["project"]),
@@ -471,21 +474,22 @@ def parse_and_normalize_check_cmd(
                 if store._is_reparse_or_symlink(in_repo) or not in_repo.is_file():
                     raise SkillCompilationError(f"in-repository executable {rel_posix!r} must be a real file")
             exec_argv.append(str(resolved_repo / rel_posix))
-            portable_argv.append(rel_posix)
+            # Keep repository executables distinct from same-named external runners.
+            portable_argv.append(f"./{rel_posix}" if idx == 0 and "/" not in rel_posix else rel_posix)
         elif idx == 0:
             if not cand_path.is_absolute() and ("/" in tok or "\\" in tok):
                 norm_rel = tok.replace("\\", "/")
                 pp = PurePosixPath(norm_rel)
                 if ".." in pp.parts:
                     raise SkillCompilationError("check_cmd[0] must not contain '..' traversal")
-                rel_posix = pp.as_posix().lstrip("./")
+                rel_posix = pp.as_posix()
                 if not rel_posix:
                     raise SkillCompilationError("check_cmd[0] relative script path is invalid")
                 in_repo = resolved_repo / rel_posix
                 if store._is_reparse_or_symlink(in_repo) or not in_repo.is_file():
                     raise SkillCompilationError(f"in-repository executable {rel_posix!r} must be a real file")
                 exec_argv.append(str(in_repo))
-                portable_argv.append(rel_posix)
+                portable_argv.append(f"./{rel_posix}" if "/" not in rel_posix else rel_posix)
             else:
                 ext_exec, ext_port = _resolve_external_executable(tok)
                 exec_argv.append(ext_exec)
@@ -506,11 +510,6 @@ def parse_and_normalize_check_cmd(
     return exec_argv, portable_argv, canonical_json
 
 
-def _extract_binding_tokens(text: str) -> set[str]:
-    raw_tokens = re.findall(r"[a-z0-9_]{3,}", text.casefold())
-    return {t for t in raw_tokens if t not in _GENERIC_BINDING_TOKENS}
-
-
 def _resolve_and_bind_check_cmd(
     check_cmd: str | Sequence[str] | None,
     *,
@@ -522,25 +521,19 @@ def _resolve_and_bind_check_cmd(
     if not verif_spec:
         raise SkillCompilationError("procedure is missing payload.verification specification")
 
-    effective_cmd: str | Sequence[str]
+    declared = _VERIFICATION_PREFIX_RE.sub("", verif_spec).strip()
+    exec_argv, expected, canonical = parse_and_normalize_check_cmd(declared, repo_dir=repo_dir)
+    if expected[0] == "python3" and not any(not arg.startswith("-") for arg in expected[1:]):
+        raise SkillCompilationError("check_cmd lacks a concrete Python verification target")
     if check_cmd is None:
-        effective_cmd = _VERIFICATION_PREFIX_RE.sub("", verif_spec).strip()
-    else:
-        effective_cmd = check_cmd
+        return exec_argv, expected, canonical
 
-    exec_argv, portable_argv, verify_cmd_json = parse_and_normalize_check_cmd(
-        effective_cmd,
-        repo_dir=repo_dir,
-    )
-    cmd_tokens = _extract_binding_tokens(" ".join(portable_argv))
-    spec_tokens = _extract_binding_tokens(verif_spec)
-    if not cmd_tokens:
-        raise SkillCompilationError("check_cmd lacks concrete verification target identifiers")
-    if spec_tokens and not (cmd_tokens & spec_tokens):
+    exec_argv, actual, canonical = parse_and_normalize_check_cmd(check_cmd, repo_dir=repo_dir)
+    if actual != expected:
         raise SkillCompilationError(
-            f"check_cmd {portable_argv!r} is not bound to procedure payload.verification ({verif_spec!r})"
+            "check_cmd must match the complete normalized procedure payload.verification command"
         )
-    return exec_argv, portable_argv, verify_cmd_json
+    return exec_argv, actual, canonical
 
 
 def validate_imported_skill_receipt(rec: dict) -> dict:
@@ -591,6 +584,11 @@ def validate_imported_skill_receipt(rec: dict) -> dict:
     if not isinstance(ws_hash, str) or not _SHA256_LC_RE.match(ws_hash):
         raise ES.EntryValidationError("invalid skill_receipt.workspace_tree_hash")
 
+    # Earlier exports remain readable, but an unbound receipt cannot verify under MAC v2.
+    witness_sha = rec.get("witness_sha256", "")
+    if not isinstance(witness_sha, str) or (witness_sha and not _SHA256_LC_RE.fullmatch(witness_sha)):
+        raise ES.EntryValidationError("invalid skill_receipt.witness_sha256")
+
     raw_cmd_json = rec.get("verify_cmd_json")
     if not isinstance(raw_cmd_json, str) or len(raw_cmd_json) > _MAX_VERIFY_CMD_JSON_LEN:
         raise ES.EntryValidationError("invalid skill_receipt.verify_cmd_json")
@@ -631,6 +629,7 @@ def validate_imported_skill_receipt(rec: dict) -> dict:
         "episode_root": episode_root,
         "grounding_rev": raw_rev,
         "workspace_tree_hash": ws_hash,
+        "witness_sha256": witness_sha,
         "verify_cmd_json": canonical_cmd_json,
         "exit_code": raw_exit,
         "taint_mask": raw_tm,
@@ -709,74 +708,82 @@ def compute_workspace_tree_hash(repo_dir: Path, anchors: Sequence[dict] = ()) ->
     return h.hexdigest()
 
 
+class _Witness(NamedTuple):
+    project: str
+    task: str
+    session: str
+    body_sha: str
+    witness_sha256: str
+
+    def matches(self, project: str, task_id: str) -> bool:
+        return bool(project and self.project == project and (not self.task or self.task == task_id))
+
+
 def _load_transcript_witnesses_ro(
     data_root: Path | None,
-) -> tuple[dict[str, tuple[str, str, str]], dict[str, list[tuple[str, str, str]]], set[str]]:
-    """Load `(episodes_by_id, sessions_by_id, quarantined_session_ids)` for episode witness resolution."""
-    ep_map: dict[str, tuple[str, str, str]] = {}
-    sess_map: dict[str, list[tuple[str, str, str]]] = {}
-    quarantined_sids: set[str] = set()
-    if data_root is None:
-        return ep_map, sess_map, quarantined_sids
-
-    quarantined_pairs: set[tuple[str, str]] = set()
-    edb = store.db_path(data_root)
-    if edb.is_file():
-        econ = None
-        try:
-            econ = store._connect_ro(edb)
-            with store._ro_snapshot(econ):
-                if store._has_table_ro(econ, "entry_sources"):
-                    has_stm = store._has_column_ro(econ, "entry_sources", "taint_mask")
-                    stm_expr = "taint_mask" if has_stm else "0"
-                    for sr in econ.execute(
-                        f"SELECT DISTINCT agent, session, origin, {stm_expr} AS tm FROM entry_sources WHERE session != ''"
-                    ).fetchall():
-                        if sr["origin"] in ("external_doc", "legacy_unattested") or (
-                            int(sr["tm"] or 0) & (store.TAINT_EXTERNAL_UNTRUSTED | store.TAINT_LEGACY_UNATTESTED)
-                        ):
-                            quarantined_pairs.add((sr["agent"], sr["session"]))
-                            quarantined_sids.add(str(sr["session"]))
-        except sqlite3.DatabaseError:
-            pass
-        finally:
-            if econ is not None:
-                econ.close()
-
+    roots: set[str],
+) -> dict[str, _Witness]:
+    """Resolve only requested roots. A receipt cannot identify an ambiguous session or episode."""
+    if data_root is None or not roots or not store.db_path(data_root).is_file():
+        return {}
     tdb = transcripts.transcripts_db_path(data_root)
     if not tdb.is_file():
-        return ep_map, sess_map, quarantined_sids
+        return {}
 
-    tcon = None
+    witnesses: dict[str, _Witness] = {}
+    seen: set[str] = set()
+    con = None
     try:
-        tcon = store._connect_ro(tdb)
-        with store._ro_snapshot(tcon):
-            if store._has_table_ro(tcon, "episodes"):
-                for er in tcon.execute(
-                    "SELECT episode_id, project, task_id, content_sha256 FROM episodes"
-                ).fetchall():
-                    ep_map[str(er["episode_id"])] = (
-                        str(er["project"] or ""),
-                        str(er["task_id"] or ""),
-                        str(er["content_sha256"] or ""),
-                    )
-            if store._has_table_ro(tcon, "sessions"):
-                for sr in tcon.execute(
-                    "SELECT agent, session_id, project, content_sha256 FROM sessions ORDER BY agent ASC"
-                ).fetchall():
-                    ag = str(sr["agent"] or "")
-                    sid = str(sr["session_id"] or "")
-                    if (ag, sid) in quarantined_pairs or sid in quarantined_sids:
-                        continue
-                    sess_map.setdefault(sid, []).append(
-                        (ag, str(sr["project"] or ""), str(sr["content_sha256"] or ""))
-                    )
+        blocked = {sid for _, sid in transcripts.quarantined_sessions_ro(data_root)}
+        con = store._connect_ro(tdb)
+        with store._ro_snapshot(con):
+            queries = []
+            if store._has_table_ro(con, "episodes"):
+                queries.append(
+                    "SELECT episode_id, agent, session_id, project, task_id, boundary_kind, summary, raw_body "
+                    "FROM episodes WHERE episode_id IN "
+                )
+            if store._has_table_ro(con, "sessions"):
+                queries.append(
+                    "SELECT agent, session_id, project, title, user_body, assistant_body "
+                    "FROM sessions WHERE session_id IN "
+                )
+            keys = sorted(roots)
+            for off in range(0, len(keys), 450):
+                batch = keys[off : off + 450]
+                placeholders = "(" + ",".join("?" for _ in batch) + ")"
+                for query in queries:
+                    for row in con.execute(query + placeholders, batch):
+                        source = dict(row)
+                        sid = source["session_id"]
+                        root = source.get("episode_id", sid)
+                        if root in seen:
+                            witnesses.pop(root, None)
+                            continue
+                        seen.add(root)
+                        if not sid or sid.startswith("fold:") or sid in blocked or root in blocked:
+                            continue
+                        # Stored episode hashes include the task id, and transcript hashes include
+                        # the title. Neither label establishes independent evidence.
+                        text = source.get("raw_body")
+                        if text is None:
+                            text = source["user_body"] + " " + source["assistant_body"]
+                        body = " ".join(text.split())
+                        if not body:
+                            continue
+                        witnesses[root] = _Witness(
+                            source["project"],
+                            source.get("task_id", ""),
+                            sid,
+                            hashlib.sha256(body.encode("utf-8")).hexdigest(),
+                            compute_witness_sha256(source),
+                        )
     except sqlite3.DatabaseError:
-        pass
+        return {}
     finally:
-        if tcon is not None:
-            tcon.close()
-    return ep_map, sess_map, quarantined_sids
+        if con is not None:
+            con.close()
+    return witnesses
 
 
 def _hopcroft_karp_matching(
@@ -864,10 +871,10 @@ def max_disjoint_corroborations(
     require_attestation: bool = False,
     data_root: Path | str | None = None,
     preferred_ws_hash: str | None = None,
+    expected_cmd_json: str | None = None,
 ) -> dict:
     """Exact iterative Hopcroft-Karp matching over disjoint `(task_id, verified_witness)` attested clean receipts."""
     resolved_root = Path(data_root) if data_root is not None else None
-    ep_witnesses, sess_witnesses, quarantined_sids = _load_transcript_witnesses_ro(resolved_root)
 
     raw_eligible: list[dict] = []
     for r in receipts:
@@ -875,6 +882,7 @@ def max_disjoint_corroborations(
             int(r.get("exit_code", -1)) != 0
             or int(r.get("taint_mask", 1)) != store.TAINT_CLEAN
             or r.get("candidate_sha256") != candidate_sha256
+            or (expected_cmd_json is not None and r.get("verify_cmd_json") != expected_cmd_json)
             or int(r.get("grounding_rev") or 0) != int(grounding_rev)
         ):
             continue
@@ -884,42 +892,34 @@ def max_disjoint_corroborations(
 
     raw_eligible.sort(key=lambda r: (r.get("recorded_at") or "", r.get("receipt_id") or ""))
 
-    # Bind each episode_root to an independent content-addressed witness (preventing static fake-label spoofing
-    # and excluding receipts whose episode_root belongs to a quarantined external session).
-    ep_bound_witness: dict[str, str] = {}
+    # Distinct tasks also need independent source material. Group both aliases of
+    # one session and duplicate content across sessions before matching.
+    witnesses = _load_transcript_witnesses_ro(resolved_root, {r["episode_root"] for r in raw_eligible})
+    groups: dict[str, str] = {}
+
+    def group(key: str) -> str:
+        groups.setdefault(key, key)
+        while key != groups[key]:
+            groups[key] = groups[groups[key]]
+            key = groups[key]
+        return key
+
     eligible: list[tuple[dict, str]] = []
     for r in raw_eligible:
-        t_id = str(r["task_id"])
-        e_id = str(r["episode_root"])
-        if e_id in quarantined_sids:
+        witness = witnesses.get(r["episode_root"])
+        if witness is None or not witness.matches(r.get("project", ""), r["task_id"]):
             continue
-        proj = str(r.get("project") or "")
-        w_key: str | None = None
-        if e_id in ep_witnesses:
-            ep_proj, ep_task, ep_sha = ep_witnesses[e_id]
-            if (ep_proj and proj and ep_proj != proj) or (ep_task and ep_task != t_id):
-                continue
-            w_key = f"episode:{ep_sha}"
-        elif e_id in sess_witnesses:
-            for ag, s_proj, s_sha in sess_witnesses[e_id]:
-                if not s_proj or not proj or s_proj == proj:
-                    w_key = f"session:{ag}:{s_sha}"
-                    break
-        if w_key is None:
-            w_key = f"tree:{r['workspace_tree_hash']}"
-
-        bound = ep_bound_witness.get(e_id)
-        if bound is None:
-            ep_bound_witness[e_id] = w_key
-        elif bound != w_key:
-            # Reject receipt reusing an existing episode_root across a conflicting witness snapshot.
+        if witness.witness_sha256 != r.get("witness_sha256"):
             continue
-        eligible.append((r, w_key))
+        session_key = "session:" + witness.session
+        groups[group("body:" + witness.body_sha)] = group(session_key)
+        eligible.append((r, session_key))
 
     edge_receipt: dict[tuple[str, str], dict] = {}
     adj_names: dict[str, list[str]] = {}
     witness_has_preferred: set[str] = set()
-    for r, w_key in eligible:
+    for r, session_key in eligible:
+        w_key = group(session_key)
         t_id = str(r["task_id"])
         is_pref = bool(preferred_ws_hash and r.get("workspace_tree_hash") == preferred_ws_hash)
         if is_pref:
@@ -999,12 +999,11 @@ def evaluate_entry_ifc(root: Path | str | None, entry_id: str) -> dict:
 def _fetch_receipts_in_tx_ro(con, entry_id: str) -> list[dict]:
     if not store._has_table_ro(con, "skill_receipts"):
         return []
-    has_mac = store._has_column_ro(con, "skill_receipts", "attestation_mac")
-    mac_sel = ", attestation_mac" if has_mac else ", '' AS attestation_mac"
+    attestation_cols = store._receipt_attestation_columns(con)
     rows = con.execute(
         "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
         "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
-        f"verifier_kind, recorded_at{mac_sel} FROM skill_receipts "
+        f"verifier_kind, recorded_at{attestation_cols} FROM skill_receipts "
         "WHERE entry_id = ? ORDER BY recorded_at ASC, receipt_id ASC",
         (entry_id,),
     ).fetchall()
@@ -1319,6 +1318,12 @@ def verify_procedure_execution(
         entry=entry,
         repo_dir=repo_dir,
     )
+    witness = _load_transcript_witnesses_ro(data_root, {clean_ep_root}).get(clean_ep_root)
+    if witness is None or not witness.matches(entry["project"], clean_task_id):
+        raise SkillCompilationError(
+            "episode_root must resolve to an unambiguous, non-quarantined session or a fold with an explicit session "
+            "for the same project and, for folded episodes, the same task"
+        )
     pre_cand_sha = compute_procedure_artifact_sha256(entry)
     pre_rev = int(entry["grounding_rev"])
     pre_ws_hash = compute_workspace_tree_hash(repo_dir, entry["anchors"])
@@ -1336,6 +1341,8 @@ def verify_procedure_execution(
     receipt_id = compute_receipt_id(eid, pre_cand_sha, clean_task_id, clean_ep_root)
 
     with store.write_lock(data_root):
+        if _load_transcript_witnesses_ro(data_root, {clean_ep_root}).get(clean_ep_root) != witness:
+            raise SkillCompilationError("episode witness changed or was quarantined during verification")
         runner_key = get_or_create_runner_key(data_root)
         rcpt_for_mac = {
             "receipt_id": receipt_id,
@@ -1346,6 +1353,7 @@ def verify_procedure_execution(
             "episode_root": clean_ep_root,
             "grounding_rev": pre_rev,
             "workspace_tree_hash": post_ws_hash,
+            "witness_sha256": witness.witness_sha256,
             "verify_cmd_json": verify_cmd_json,
             "exit_code": exit_code,
             "taint_mask": store.TAINT_CLEAN,
@@ -1389,6 +1397,7 @@ def verify_procedure_execution(
                 existing_rcpt is not None
                 and int(existing_rcpt["grounding_rev"]) == pre_rev
                 and existing_rcpt["workspace_tree_hash"] == post_ws_hash
+                and existing_rcpt["witness_sha256"] == witness.witness_sha256
                 and existing_rcpt["verify_cmd_json"] == verify_cmd_json
                 and int(existing_rcpt["exit_code"]) == exit_code
                 and (existing_rcpt["attestation_mac"] or "") == attestation_mac
@@ -1400,8 +1409,8 @@ def verify_procedure_execution(
                     "INSERT INTO skill_receipts("
                     "receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
                     "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
-                    "verifier_kind, recorded_at, attestation_mac"
-                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                    "verifier_kind, recorded_at, attestation_mac, witness_sha256"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                     "ON CONFLICT(entry_id, candidate_sha256, task_id, episode_root) DO UPDATE SET "
                     "grounding_rev = excluded.grounding_rev, "
                     "workspace_tree_hash = excluded.workspace_tree_hash, "
@@ -1410,7 +1419,8 @@ def verify_procedure_execution(
                     "taint_mask = excluded.taint_mask, "
                     "verifier_kind = excluded.verifier_kind, "
                     "recorded_at = excluded.recorded_at, "
-                    "attestation_mac = excluded.attestation_mac",
+                    "attestation_mac = excluded.attestation_mac, "
+                    "witness_sha256 = excluded.witness_sha256",
                     (
                         receipt_id,
                         eid,
@@ -1426,6 +1436,7 @@ def verify_procedure_execution(
                         verifier_kind,
                         ts_rec,
                         attestation_mac,
+                        witness.witness_sha256,
                     ),
                 )
                 status = "updated" if existing_rcpt is not None else "recorded"
@@ -1440,6 +1451,7 @@ def verify_procedure_execution(
                 require_attestation=True,
                 data_root=data_root,
                 preferred_ws_hash=post_ws_hash,
+                expected_cmd_json=verify_cmd_json,
             )
             con.execute("COMMIT")
         except Exception:
@@ -1461,6 +1473,7 @@ def verify_procedure_execution(
         "episode_root": clean_ep_root,
         "grounding_rev": pre_rev,
         "workspace_tree_hash": post_ws_hash,
+        "witness_sha256": witness.witness_sha256,
         "verify_cmd": portable_argv,
         "exit_code": exit_code,
         "passed": exit_code == 0 and not timed_out,
@@ -1670,6 +1683,7 @@ def _evaluate_compile_snapshot_ro(
         con.close()
 
     repo_dir = _resolve_verified_repo_dir(target_proj_roots, entry["anchors"], entry["project"])
+    _, _, expected_cmd_json = _resolve_and_bind_check_cmd(None, entry=entry, repo_dir=repo_dir)
     live_ws_hash = compute_workspace_tree_hash(repo_dir, entry["anchors"])
 
     corrob = max_disjoint_corroborations(
@@ -1680,6 +1694,7 @@ def _evaluate_compile_snapshot_ro(
         require_attestation=True,
         data_root=data_root,
         preferred_ws_hash=live_ws_hash,
+        expected_cmd_json=expected_cmd_json,
     )
     if corrob["count"] < min_episodes:
         raise SkillCompilationError(

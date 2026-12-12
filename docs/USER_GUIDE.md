@@ -3,7 +3,7 @@
 Lydite is a local-first, anchor-verified memory kernel shared across AI coding agents (`claude`, `codex`, and MCP hosts). Only Python `>= 3.11` stdlib and SQLite (`>= 3.34` FTS5 trigram) are required.
 
 - **Data root (`$LYDITE_HOME`)**: defaults to `~/.local/share/lydite` (`$XDG_DATA_HOME/lydite`) on macOS/Linux and `%LOCALAPPDATA%\Lydite` on Windows.
-- **Core invariant**: agents propose `draft` entries via MCP; promotion to `confirmed` happens strictly via `lyd review` (interactive `-i`, explicit CLI flags, or 4-gate `--auto-verify` for repo-anchored `tool_verified` entries).
+- MCP proposals start as drafts. Use `lyd review` for confirmation. On the research branch, run `python -m lydite` in the checkout in place of `lyd` and keep the research data root separate.
 
 ---
 
@@ -71,10 +71,29 @@ lyd review --snapshot <hash> --confirm #1 --reject #2
 lyd review --revalidate e_0123456789ab
 lyd review --edit e_0123456789ab
 
-# Deterministic 4-gate verifier for repo-anchored tool_verified drafts (dry-run without --run)
+# Preview exact configuration facts before applying changes
 lyd review --project my-repo --auto-verify
 lyd review --project my-repo --auto-verify --run --check-cmd "python -m unittest"
 ```
+
+The verifier requires a `tool_verified` fact with one live `config_key` anchor. If the TOML file has `[server]` with `timeout = 30`, the exact claim is `config.toml#server.timeout = 30`. The value must be a number, boolean or null in JSON notation. Leave the rationale empty. Any excerpt must match the claim. The normal provenance, dependency, time and conflict checks still apply. Replacements, prose and strings require human review. An optional check command runs even in preview mode and cannot prove a free-text claim.
+
+### Resume a task on the research branch
+
+With a separate data root and a registered project named `my-repo`, save a checkpoint when a subgoal finishes or a path fails. Start the next session with the same project and task ID.
+
+```sh
+echo '{"project":"my-repo","task_id":"pool","fold_key":"pool-1","summary":"Measured connection timeouts.","active_frontier":["Check the retry policy."]}' | python -m lydite fold checkpoint - --session session-a
+python -m lydite fold frame --project my-repo --task-id pool --max-tokens 600
+```
+
+The MCP equivalents are `fold_context` and `get_continuation_frame`. The host decides when to fold and how to release the old context. Retry an interrupted request with the same key and payload. Use a new key for new observations. The frame includes unreviewed progress and can flag contested entries. Recheck a failure marked for retesting before relying on it. The estimated token cap covers the text block. If the host also injects `structuredContent`, it incurs additional cost.
+
+### Export or compile a skill
+
+`export-skill` packages a confirmed procedure. For corroboration, use `verify-skill ID --task-id TASK --episode-root SOURCE` on a trusted repository. SOURCE identifies a captured session in this project or a matching task's fold episode with an explicit session. The runner executes the procedure's declared verification command. An explicit `--check-cmd` must match that normalized command. Check its target and coverage before running it.
+
+`compile-skill ID --out DIR` requires two distinct tasks and independent sources by default. A duplicated body, the same session, an implicit fold session, a changed witness or a legacy unsigned receipt cannot supply a second confirmation. Reverify older receipts locally. Ordinary feedback such as `helped` does not qualify.
 
 ---
 
@@ -87,5 +106,5 @@ lyd review --project my-repo --auto-verify --run --check-cmd "python -m unittest
 | Import browser chat exports | `lyd import-chat <export.zip\|.json> [--project ID]` | Redacts and imports `Lydite Capture` `.zip` archives (ChatGPT & Claude web) into `transcripts.db`. |
 | Export verified procedure to Skill | `lyd export-skill <proc_id> --out <dir> [--name slug]` | Validates frontmatter, checks for secret or local-path leaks, and writes a portable `SKILL.md`. |
 | Render project Markdown view | `lyd render-note <project> [--out FILE]` | Lock-free confirmed-only Markdown summary for a project. |
-| Lossless backup & restore | `lyd export --out backup.jsonl` / `lyd import backup.jsonl --run` | Deterministic round-trip of all tables and tombstones; never resurrects `rejected` tombstones. |
+| Structured export and restore | `lyd export --out backup.jsonl` / `lyd import backup.jsonl --run` | Includes fold bodies and session restrictions. Captured session bodies and the private runner key stay local. |
 | Cold archival & pruning | `lyd gc [--run] [--age-days 90] [--prune-transcripts]` | Dry-run by default; archives aged retired entries to `archives/entries-YYYY.jsonl.gz` while protecting unreviewed drafts. |

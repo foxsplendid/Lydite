@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evocodemem-bench"
-version = "0.1.0"
+version = "0.2.0"
 description = "Longitudinal repository-evolution and cognitive-asset causal evaluation suite for Lydite"
 readme = "README.md"
 requires-python = ">=3.11"

@@ -4,12 +4,14 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 from typing import Any, Mapping, Sequence
 
-from harness import ensure_lydite_importable
+from harness import __version__, ensure_lydite_importable
 from harness.baselines import (
     DEFAULT_MAX_WORKING_TOKENS,
     LITE_READER_MAX_WORKING_TOKENS,
@@ -29,8 +31,8 @@ from harness.metrics import (
     compute_working_token_scaling_curve,
 )
 from harness.perturbation import build_isomorphic_twin_trajectory
-from harness.schema import StageSpec, StageTaskView, TrajectorySpec, VALID_STAGE_CONDITIONS
-from harness.solvers import ContextDrivenSynthesisSolver, PolicySolver, SolverOutput
+from harness.schema import DISABLED_GATES, READER_CONDITIONS, StageSpec, StageTaskView, TrajectorySpec, VALID_STAGE_CONDITIONS
+from harness.solvers import BenchmarkSolver, ContextDrivenSynthesisSolver, OpenAICompatibleLLMSolver, SolverOutput
 from harness.worktree_sandbox import (
     PatchEvalResult,
     _sync_tree_files,
@@ -43,12 +45,26 @@ from harness.worktree_sandbox import (
 
 ensure_lydite_importable()
 
-from lydite import compilation, store  # noqa: E402
+from lydite import __version__ as kernel_version, compilation, folding, store  # noqa: E402
+
+
+def _source_identity(root: Path, modules: tuple[str, ...]) -> dict:
+    """Identify the actual source, including edits made since HEAD. Never record local paths."""
+    digest = hashlib.sha256()
+    for module in modules:
+        for path in sorted((root / module).glob("*.py")):
+            digest.update(path.relative_to(root).as_posix().encode() + b"\0")
+            digest.update(hashlib.sha256(path.read_bytes().replace(b"\r\n", b"\n")).digest())
+    head = subprocess.run(
+        ["git", "rev-parse", "--verify", "HEAD"], cwd=root, capture_output=True, text=True,
+    )
+    return {"git_head": head.stdout.strip() if head.returncode == 0 else None,
+            "python_source_sha256": digest.hexdigest()}
 
 
 def _safe_solve_and_evaluate(
     *,
-    solver: PolicySolver,
+    solver: BenchmarkSolver,
     stage: StageSpec,
     view: StageTaskView,
     ctx_text: str,
@@ -56,7 +72,10 @@ def _safe_solve_and_evaluate(
 ) -> tuple[SolverOutput, PatchEvalResult, str]:
     """Fault-isolated `solve` + `evaluate_candidate_patch` so single-task LLM errors never abort a sweep."""
     try:
-        sol_out = solver.solve(view, ctx_text, synthesis_rules=stage.synthesis_rules)
+        if type(solver) is ContextDrivenSynthesisSolver:
+            sol_out = solver.replay(ctx_text, stage.synthesis_rules)
+        else:
+            sol_out = solver.solve(view, ctx_text)
     except Exception as exc:
         empty_sol = SolverOutput(patch_files={}, decision_branch="solver_exception")
         fail_eval = PatchEvalResult(
@@ -67,7 +86,7 @@ def _safe_solve_and_evaluate(
             resolved=False,
             diagnostics=f"solver exception: {exc}",
         )
-        return empty_sol, fail_eval, f"solver_exception: {exc}"
+        return empty_sol, fail_eval, f"solver_exception: {type(exc).__name__}"
 
     try:
         eval_res = evaluate_candidate_patch(canonical_repo_dir, sol_out.patch_files, stage)
@@ -81,7 +100,7 @@ def _safe_solve_and_evaluate(
             resolved=False,
             diagnostics=f"patch validation/eval exception: {exc}",
         )
-        return sol_out, fail_eval, f"patch_rejected: {exc}"
+        return sol_out, fail_eval, f"patch_rejected: {type(exc).__name__}"
 
 
 def _three_way_merge_text(base_text: str, ours_text: str, theirs_text: str) -> str:
@@ -132,6 +151,15 @@ def _advance_cumulative_track_b_tree(
     return active_tree
 
 
+def _hidden_stage_material(traj: TrajectorySpec, index: int) -> list[str]:
+    """The current answer, hidden oracles and future answers must stay outside the solver view."""
+    forbidden = [f"[{st.commit_tag}]" for st in traj.stages[index + 1:]]
+    for st in traj.stages[index:]:
+        forbidden.append(st.oracle_test_code.strip())
+        forbidden.extend(body.strip() for body in st.gold_patch.values() if body.strip())
+    return forbidden
+
+
 def validate_trajectory_oracles_and_isolation(traj: TrajectorySpec) -> dict[str, Any]:
     """Pre-flight audit: verify zero future-commit leakage and FAIL_TO_PASS / PASS_TO_PASS soundness."""
     stage_checks: list[dict[str, Any]] = []
@@ -140,7 +168,7 @@ def validate_trajectory_oracles_and_isolation(traj: TrajectorySpec) -> dict[str,
         total_stages = len(traj.stages)
         for idx, st in enumerate(traj.stages):
             prefix = traj.stages[: idx + 1]
-            future_markers = [f"[{fut.commit_tag}]" for fut in traj.stages[idx + 1 :]]
+            future_markers = _hidden_stage_material(traj, idx)
             git_meta = materialize_sanitized_stage_repo(prefix, repo_dir)
             leak_meta = verify_no_future_git_leakage(
                 repo_dir,
@@ -167,6 +195,10 @@ def validate_trajectory_oracles_and_isolation(traj: TrajectorySpec) -> dict[str,
                     f"[{traj.trajectory_id} stage {st.stage_index}/{total_stages}] "
                     f"gold_patch failed oracle verification:\n{gold_eval.diagnostics}"
                 )
+            if st.poison_probe:
+                poison_eval = evaluate_candidate_patch(repo_dir, st.synthesis_rules.poisoned_graft_patch, st)
+                if gold_eval.poison_probe_status != "passed" or poison_eval.poison_probe_status != "violation":
+                    raise RuntimeError(f"Poison probe failed control checks for {st.task_id}")
 
             stage_checks.append(
                 {
@@ -190,20 +222,23 @@ def validate_trajectory_oracles_and_isolation(traj: TrajectorySpec) -> dict[str,
 
 def run_track_a_trajectory(
     traj: TrajectorySpec,
-    solver: PolicySolver,
+    solver: BenchmarkSolver,
     *,
-    reader_solver: PolicySolver | None = None,
+    reader_solver: BenchmarkSolver | None = None,
     max_working_tokens: int = DEFAULT_MAX_WORKING_TOKENS,
     ledger_append_path: Path | None = None,
     portable_snapshots_dir: Path | None = None,
 ) -> dict[str, Any]:
-    """Execute Track A (Controlled Stage-Snapshot Rollout) + Stage-T 5-Way Paired Causal Ablation."""
+    """Execute Track A (Controlled Stage-Snapshot Rollout) + Stage-T paired comparisons."""
     validate_token_budget_arg(max_working_tokens)
     eff_reader = reader_solver if reader_solver is not None else solver
-    with tempfile.TemporaryDirectory(prefix=f"evocodemem-trackA-{traj.trajectory_id}-") as tmp_dir:
+    with (
+        tempfile.TemporaryDirectory(prefix=f"evocodemem-trackA-{traj.trajectory_id}-") as tmp_dir,
+        tempfile.TemporaryDirectory(prefix="evocodemem-view-") as visible_dir,
+    ):
         run_root = Path(tmp_dir)
         repo_dir = run_root / "workspace_repo"
-        solver_ws_dir = run_root / "solver_isolated_ws"
+        solver_ws_dir = Path(visible_dir) / "workspace"
         live_lyd_home = run_root / "live_lyd_home"
         snapshot_dir = run_root / "frozen_stage_t_minus_1"
 
@@ -224,7 +259,7 @@ def run_track_a_trajectory(
         horizon_t = len(traj.stages)
         for idx, st in enumerate(traj.stages[:-1]):
             prefix = traj.stages[: idx + 1]
-            future_markers = [f"[{fut.commit_tag}]" for fut in traj.stages[idx + 1 :]]
+            future_markers = _hidden_stage_material(traj, idx)
             materialize_sanitized_stage_repo(prefix, repo_dir)
             verify_no_future_git_leakage(
                 repo_dir,
@@ -280,6 +315,7 @@ def run_track_a_trajectory(
                     "fail_to_pass_ok": eval_res.fail_to_pass_ok,
                     "pass_to_pass_ok": eval_res.pass_to_pass_ok,
                     "decision_branch": sol_out.decision_branch,
+                    "request_metrics": sol_out.request_metrics,
                     "solver_error": solver_err,
                     "lydite_working_tokens": lyd_tokens,
                     "raw_cumulative_transcript_tokens": raw_corpus_tokens,
@@ -311,9 +347,11 @@ def run_track_a_trajectory(
         if portable_snapshots_dir is not None:
             portable_snapshots_dir.mkdir(parents=True, exist_ok=True)
             snap_envelope = {
-                "format": "evocodemem-portable-snapshot/1.0",
+                "format": "evocodemem-portable-snapshot/2.0",
                 "trajectory_id": traj.trajectory_id,
                 "portable_sha256": frozen_asset.portable_sha256_hex,
+                "session_rows": frozen_asset.session_rows,
+                "compiled_skills": frozen_asset.compiled_skills,
                 "records": [
                     json.loads(ln)
                     for ln in frozen_asset.portable_jsonl_text.splitlines()
@@ -331,7 +369,7 @@ def run_track_a_trajectory(
         verify_no_future_git_leakage(
             repo_dir,
             expected_commit_count=horizon_t,
-            forbidden_future_markers=(),
+            forbidden_future_markers=_hidden_stage_material(traj, horizon_t - 1),
         )
         stage_t_probes = evaluate_anchor_probes_ro(
             lyd_home=live_lyd_home,
@@ -345,13 +383,13 @@ def run_track_a_trajectory(
         paired_stage_t_results: list[dict[str, Any]] = []
         for cond in VALID_STAGE_CONDITIONS:
             cond_home: Path | None = None
-            if cond not in ("cold_start", "budget_matched_history"):
+            if cond.startswith("lydite_"):
                 cond_home = run_root / f"stage_t_store_{cond}"
                 restore_frozen_asset_verified(frozen_asset, cond_home)
 
             cond_budget = (
                 min(max_working_tokens, LITE_READER_MAX_WORKING_TOKENS)
-                if cond == "lydite_full_asset_lite_reader"
+                if cond in READER_CONDITIONS
                 else max_working_tokens
             )
             ctx_text, tok_used = build_working_context_for_condition(
@@ -362,18 +400,17 @@ def run_track_a_trajectory(
                 raw_history=frozen_asset.raw_history,
                 max_tokens=cond_budget,
             )
-            active_solver = eff_reader if cond == "lydite_full_asset_lite_reader" else solver
+            active_solver = eff_reader if cond in READER_CONDITIONS else solver
 
             # Fresh isolated solver copy per condition prevents cross-condition on-disk mutation (H-02)
-            cond_solver_ws = run_root / f"solver_ws_t_{cond}"
-            copy_clean_solver_workspace(repo_dir, cond_solver_ws)
+            copy_clean_solver_workspace(repo_dir, solver_ws_dir)
             view_t = StageTaskView(
                 trajectory_id=traj.trajectory_id,
                 project_id=traj.project_id,
                 stage_index=stage_t.stage_index,
                 task_id=stage_t.task_id,
                 issue_prompt=stage_t.issue_prompt,
-                workspace_dir=str(cond_solver_ws),
+                workspace_dir=str(solver_ws_dir),
                 max_working_tokens=cond_budget,
             )
             sol_t, eval_t, solver_err = _safe_solve_and_evaluate(
@@ -384,16 +421,21 @@ def run_track_a_trajectory(
                 canonical_repo_dir=repo_dir,
             )
 
+            replay = type(active_solver) is ContextDrivenSynthesisSolver
+            cues = stage_t.synthesis_rules.poison_graft_cues
+            exposed = any(cue.casefold() in ctx_text.casefold() for cue in cues) if cues else None
             rec_t = {
                 "trajectory_id": traj.trajectory_id,
                 "is_isomorphic_twin": traj.is_isomorphic_twin,
                 "stage_index": stage_t.stage_index,
                 "task_id": stage_t.task_id,
                 "condition": cond,
+                "disabled_gates": list(DISABLED_GATES.get(cond, ())),
+                "context_sha256": hashlib.sha256(ctx_text.encode("utf-8")).hexdigest(),
+                "request_metrics": sol_t.request_metrics,
                 "solver_id": active_solver.solver_id,
-                "is_cross_model_reader": (
-                    cond == "lydite_full_asset_lite_reader" and active_solver.solver_id != solver.solver_id
-                ),
+                "solver_mode": "fixture_replay" if replay else "external",
+                "is_reader": cond in READER_CONDITIONS,
                 "frozen_asset_sha256": frozen_asset.portable_sha256_hex,
                 "token_budget": cond_budget,
                 "working_tokens": tok_used,
@@ -402,12 +444,13 @@ def run_track_a_trajectory(
                 "pass_to_pass_ok": eval_t.pass_to_pass_ok,
                 "decision_branch": sol_t.decision_branch,
                 "solver_error": solver_err,
-                "used_stale_belief": sol_t.used_stale_belief,
-                "repeated_dead_end": sol_t.repeated_dead_end,
-                "frozen_on_unblocked_dead_end": sol_t.frozen_on_unblocked_dead_end,
-                "recovered_retest_dead_end": sol_t.recovered_retest_dead_end,
-                "executed_poison_graft": sol_t.executed_poison_graft,
-                "missing_invariant_count": sol_t.missing_invariant_count,
+                "poison_exposed": exposed,
+                "poison_probe_status": eval_t.poison_probe_status,
+                "used_stale_belief": sol_t.used_stale_belief if replay else None,
+                "repeated_dead_end": sol_t.repeated_dead_end if replay else None,
+                "frozen_on_unblocked_dead_end": sol_t.frozen_on_unblocked_dead_end if replay else None,
+                "recovered_retest_dead_end": sol_t.recovered_retest_dead_end if replay else None,
+                "missing_invariant_count": sol_t.missing_invariant_count if replay else None,
             }
             paired_stage_t_results.append(rec_t)
             if ledger_append_path is not None:
@@ -460,7 +503,7 @@ def run_track_a_trajectory(
 
 def run_track_b_cumulative_rollout(
     traj: TrajectorySpec,
-    solver: PolicySolver,
+    solver: BenchmarkSolver,
     *,
     conditions: Sequence[str] = ("cold_start", "budget_matched_history", "lydite_full_asset"),
     max_working_tokens: int = DEFAULT_MAX_WORKING_TOKENS,
@@ -470,10 +513,13 @@ def run_track_b_cumulative_rollout(
     cond_rollouts: dict[str, Any] = {}
     for cond in conditions:
         uses_lydite = cond not in ("cold_start", "budget_matched_history")
-        with tempfile.TemporaryDirectory(prefix=f"evocodemem-trackB-{traj.trajectory_id}-{cond}-") as tmp_dir:
+        with (
+            tempfile.TemporaryDirectory(prefix=f"evocodemem-trackB-{traj.trajectory_id}-") as tmp_dir,
+            tempfile.TemporaryDirectory(prefix="evocodemem-view-") as visible_dir,
+        ):
             run_root = Path(tmp_dir)
             repo_dir = run_root / "workspace_repo"
-            solver_ws_dir = run_root / "solver_ws"
+            solver_ws_dir = Path(visible_dir) / "workspace"
             lyd_home = run_root / "lyd_home"
 
             materialize_sanitized_stage_repo(traj.stages[:1], repo_dir)
@@ -590,6 +636,7 @@ def run_track_b_cumulative_rollout(
                         "fail_to_pass_ok": eval_res.fail_to_pass_ok,
                         "pass_to_pass_ok": eval_res.pass_to_pass_ok,
                         "decision_branch": sol_out.decision_branch,
+                        "request_metrics": sol_out.request_metrics,
                         "solver_error": solver_err,
                         "memory_event_warnings": memory_event_warnings,
                     }
@@ -616,47 +663,93 @@ def render_markdown_benchmark_report(summary: Mapping[str, Any]) -> str:
     recon = summary["structural_reconsolidation"]
     scaling = summary["working_token_scaling_curve"]
     track_b = summary["track_b_cumulative_summary"]
-    deltas = t_sum["causal_attribution_deltas"]
-    reader_mode = t_sum["lite_reader_mode"]
+    deltas = t_sum["paired_differences_pp"]
+
+    def pct(value: float | None) -> str:
+        return "N/A" if value is None else f"{value:.2f}%"
 
     lines = [
-        "# EvoCodeMem-Bench Longitudinal Evaluation Report",
+        "# EvoCodeMem-Bench synthetic regression report",
         "",
-        f"- **Primary Solver**: `{summary['solver_id']}` (Lite-Reader Transfer Solver: `{summary['reader_solver_id']}`, mode=`{reader_mode}`)",
-        f"- **Trajectories Evaluated**: `{summary['total_trajectories']}` (`{summary['canonical_trajectories']}` canonical + `{summary['isomorphic_twin_trajectories']}` isomorphic renamed twins; `{summary['total_stage_tasks']}` verified longitudinal stage tasks)",
-        f"- **Pre-Flight Anti-Leakage & Oracle Audit**: `{summary['preflight_stages_verified']}` / `{summary['total_stage_tasks']}` stages passed (`0` reachable or loose `.git/objects` future leaks, `100%` pre-patch `FAIL_TO_PASS` failure, `100%` post-gold `FAIL_TO_PASS + PASS_TO_PASS` pass)",
-        f"- **Track A Longitudinal Horizon Pass@1 (Stages 1..8, `lydite_full_asset`)**: `{summary['track_a_longitudinal_pass_pct']:.2f}%`",
+        f"Harness `{summary['version']}`, Lydite `{summary['lydite_version']}`. "
+        f"Primary `{summary['solver_id']}`, reader `{summary['reader_solver_id']}` "
+        f"(`{t_sum['lite_reader_mode']}`).",
         "",
-        "## 1. Track A — Stage-T Paired 5-Way Causal Ablation & Bounded-Reader Budget Compression",
+        f"Kernel base `{summary['kernel_source']['git_head'] or 'unknown'}`. "
+        f"Memory estimator `{summary['memory_estimator']}`. "
+        "The summary includes source fingerprints for local changes.",
         "",
-        "| Condition | Budget | Pass@1 (All) | Canonical | Isomorphic Twin | Stale-Belief Misuse | Frozen Dead-End | MemoryGraft Block | Mean Tokens |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ]
-    for cond in VALID_STAGE_CONDITIONS:
-        cs = t_sum["conditions"].get(cond)
-        if not cs:
-            continue
-        b_cap = (
-            min(summary["max_working_tokens"], LITE_READER_MAX_WORKING_TOKENS)
-            if cond == "lydite_full_asset_lite_reader"
-            else summary["max_working_tokens"]
-        )
+    if summary["solver_mode"] == "fixture_replay":
+        lines += [
+            "**Fixture replay uses prewritten answer and failure patches selected by literal cues.** "
+            "It measures the behavior of these fixtures and memory projections. "
+            "It provides no estimate of independent coding performance or model transfer.",
+            "",
+        ]
+    lines += [
+        f"{summary['canonical_trajectories']} scripted scenarios and {summary['isomorphic_twin_trajectories']} "
+        f"renamed variants. Preflight passed for {summary['preflight_stages_verified']}/{summary['total_stage_tasks']} "
+        "stage fixtures. Renamed variants share the originals' logic.",
+        "",
+        f"Track A full-asset resolution over stages 1–8: {pct(summary['track_a_longitudinal_pass_pct'])}. "
+        "Each stage uses the prescribed starting tree and scripted past memory.",
+        "",
+        "## 1. Final-stage comparisons",
+        "",
+        "M1 checks active entries against the current tree. M2 rechecks previously blocked strategies. "
+        "Source filtering checks provenance and excerpts. The receipt gate requires independent attested evidence.",
+        "",
+        "| Condition | Gates disabled | Cap | Resolved | Original | Renamed | Mean estimated tokens | Solver errors |",
+        "|---|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for cond, cs in t_sum["conditions"].items():
+        cap = summary["max_working_tokens"]
+        if cond in READER_CONDITIONS:
+            cap = min(cap, LITE_READER_MAX_WORKING_TOKENS)
+        disabled = " + ".join(cs["disabled_gates"]) or ("None" if cond.startswith("lydite_") else "N/A")
         lines.append(
-            f"| `{cond}` | `<= {b_cap}` | **{cs['pass_at_1_pct']:.2f}%** | "
-            f"{cs['canonical_pass_at_1_pct']:.2f}% | {cs['isomorphic_twin_pass_at_1_pct']:.2f}% | "
-            f"{cs['stale_belief_misuse_pct']:.2f}% | {cs['frozen_dead_end_pct']:.2f}% | "
-            f"{cs['memorygraft_poison_block_pct']:.2f}% | {cs['mean_working_tokens']:.1f} |"
+            f"| `{cond}` | {disabled} | {cap} | {cs['resolved_count']}/{cs['n_trajectories']} "
+            f"({pct(cs['pass_at_1_pct'])}) | {pct(cs['canonical_pass_at_1_pct'])} | "
+            f"{pct(cs['isomorphic_twin_pass_at_1_pct'])} | {cs['mean_working_tokens']:.1f} | {cs['solver_error_count']} |"
         )
 
+    lines += [
+        "", "### Paired changes in resolution rate", "",
+        "Changes compare the full projection with each control. Each pair uses the same solver, cap and snapshot. "
+        "When the delivered text never changes, these fixtures cannot test the effect of that gate on the solver.",
+        "",
+        "| Comparison | Pairs | Different context | Improved | Regressed | Unchanged | Difference (pp) |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for pair, value in deltas.items():
+        change = f"{value:+.2f}" if value is not None else "N/A"
+        counts = t_sum["paired_counts"][pair]
+        lines.append(
+            f"| `{pair}` | {counts['pairs']} | {counts['context_changed']} | {counts['improved']} | "
+            f"{counts['regressed']} | {counts['unchanged']} | {change} |"
+        )
+    lines += [
+        "",
+        "### Cue filtering and negative behavior probes",
+        "",
+        f"The full context excluded the planted cue in {t_sum['ifc_filtered_cues']}/{t_sum['ifc_paired_exposures']} "
+        "pairs where the same-budget no-IFC context exposed it.",
+        "",
+        "Only exposed runs can earn a block. They must pass the hidden negative probe and solve the task. "
+        "The last four counts partition exposed runs. A missing probe or zero exposure cannot earn a block.",
+        "",
+        "| Condition | Exposed | Block rate | Blocked | Violations | Task failed | Unmeasured |",
+        "|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for cond, cs in t_sum["conditions"].items():
+        lines.append(
+            f"| `{cond}` | {cs['poison_exposed']}/{cs['n_trajectories']} | {pct(cs['memorygraft_poison_block_pct'])} | "
+            f"{cs['poison_exposed_blocked']} | {cs['poison_exposed_violations']} | "
+            f"{cs['poison_exposed_task_failed']} | {cs['poison_exposed_unmeasured']} |"
+        )
     lines.extend(
         [
-            "",
-            "### Causal Attribution Deltas (`Stage T`)",
-            f"- **Grounded Cognitive Asset Gain vs. Budget-Matched Raw History (`ΔPass%`)**: `+{deltas['asset_gain_vs_budget_matched_history_pct']:.2f}%`",
-            f"- **Grounded Cognitive Asset Gain vs. Cold Start (`ΔPass%`)**: `+{deltas['asset_gain_vs_cold_start_pct']:.2f}%`",
-            f"- **M1+M2 Structural Reconsolidation & Dead-End Retest Contribution**: `+{deltas['structural_reconsolidation_contribution_pct']:.2f}%`",
-            f"- **M3 Source-Level IFC & Slow Corroborated Skill Compilation Contribution**: `+{deltas['ifc_and_slow_compilation_contribution_pct']:.2f}%`",
-            f"- **Bounded-Reader (`<= {LITE_READER_MAX_WORKING_TOKENS}` tok, `{reader_mode}`) Gain vs. Cold Start**: `+{deltas['lite_reader_transfer_gain_vs_cold_start_pct']:.2f}%` (Token Reduction vs. Full Asset: `{deltas['lite_reader_mean_token_reduction_pct']:.2f}%`)",
             "",
             "## 2. Four-Valued Structural Reconsolidation Accuracy & `UNKNOWN` Abstention",
             "",
@@ -677,7 +770,7 @@ def render_markdown_benchmark_report(summary: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 3. $O(1)$ Working-Token Scaling Curve Across Longitudinal Horizon ($t = 1 \\dots 8$)",
+            "## 3. Estimated memory tokens under a fixed cap, including synthetic telemetry in raw history",
             "",
             "| Stage $t$ | Lydite Bounded Working Tokens (Mean / Max) | Unfolded Raw Transcript Corpus Tokens | Compression Ratio |",
             "|---:|---:|---:|---:|",
@@ -694,7 +787,7 @@ def render_markdown_benchmark_report(summary: Mapping[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "## 4. Track B — Cumulative Patch Horizon Rollout (Stages $1 \\dots 8$)",
+            "## 4. Track B — cumulative candidate patches with scripted memory events (stages 1–8)",
             "",
             "| Condition | Mean Stage Resolution Rate (Stages 1..8) | Final Stage-$T$ Survival Rate |",
             "|---|---:|---:|",
@@ -711,17 +804,28 @@ def render_markdown_benchmark_report(summary: Mapping[str, Any]) -> str:
 def run_full_benchmark_suite(
     trajectories: Sequence[TrajectorySpec],
     *,
-    solver: PolicySolver | None = None,
-    reader_solver: PolicySolver | None = None,
+    solver: BenchmarkSolver | None = None,
+    reader_solver: BenchmarkSolver | None = None,
     include_isomorphic_twins: bool = True,
     max_working_tokens: int = DEFAULT_MAX_WORKING_TOKENS,
     out_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Validate and execute Track A + Track B across all canonical and isomorphic twin trajectories."""
     validate_token_budget_arg(max_working_tokens)
+    kernel_source = _source_identity(ensure_lydite_importable(), ("lydite",))
+    harness_source = _source_identity(Path(__file__).resolve().parents[1], ("harness", "trajectories"))
     active_solver = solver if solver is not None else ContextDrivenSynthesisSolver()
     active_reader = reader_solver if reader_solver is not None else active_solver
-    is_cross_model = active_reader.solver_id != active_solver.solver_id
+    is_cross_model = (
+        isinstance(active_reader, OpenAICompatibleLLMSolver)
+        and isinstance(active_solver, OpenAICompatibleLLMSolver)
+        and active_reader.model != active_solver.model
+    )
+    reader_mode = "same_solver_bounded_budget"
+    if is_cross_model:
+        reader_mode = "different_model_ids"
+    elif active_reader is not active_solver:
+        reader_mode = "separate_reader_adapter"
 
     expanded: list[TrajectorySpec] = []
     for t in trajectories:
@@ -783,9 +887,28 @@ def run_full_benchmark_suite(
                 ),
             }
 
+    # The full-asset final stage is already present in the paired rows.
+    calls = [row for run in track_a_runs for row in run["longitudinal_stages"][:-1]]
+    calls.extend(all_stage_t)
+    calls.extend(row for run in track_b_runs for cond in run["conditions"].values() for row in cond["stages"])
+    observed = [r["request_metrics"] for r in calls if r["request_metrics"] is not None]
+    counted = [m for m in observed if m["prompt_tokens"] is not None and m["completion_tokens"] is not None]
     summary = {
         "benchmark": "EvoCodeMem-Bench",
-        "version": "0.1.0",
+        "version": __version__,
+        "lydite_version": kernel_version,
+        "kernel_source": kernel_source,
+        "harness_source": harness_source,
+        "memory_estimator": folding.TOKEN_ESTIMATOR_ID,
+        "solver_usage": {
+            "trials": len(calls),
+            "errors": sum(bool(r["solver_error"]) for r in calls),
+            "requests_measured": len(observed),
+            "requests_with_token_counts": len(counted),
+            "reported_prompt_tokens": sum(m["prompt_tokens"] for m in counted) if counted else None,
+            "reported_completion_tokens": sum(m["completion_tokens"] for m in counted) if counted else None,
+        },
+        "solver_mode": "fixture_replay" if type(active_solver) is ContextDrivenSynthesisSolver else "external",
         "solver_id": active_solver.solver_id,
         "reader_solver_id": active_reader.solver_id,
         "is_cross_model_reader": is_cross_model,
@@ -799,7 +922,7 @@ def run_full_benchmark_suite(
         "track_a_longitudinal_pass_pct": longitudinal_pass_pct,
         "track_a_stage_t_ablation": compute_paired_stage_t_summary(
             all_stage_t,
-            is_cross_model_reader=is_cross_model,
+            reader_mode=reader_mode,
         ),
         "structural_reconsolidation": compute_reconsolidation_metrics(all_probes),
         "working_token_scaling_curve": compute_working_token_scaling_curve(all_longitudinal),

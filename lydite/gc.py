@@ -72,7 +72,7 @@ def _archive_record_for_row(con: sqlite3.Connection, row: sqlite3.Row, archived_
             for r in con.execute(
                 "SELECT receipt_id, entry_id, project, candidate_sha256, task_id, episode_root, "
                 "grounding_rev, workspace_tree_hash, verify_cmd_json, exit_code, taint_mask, "
-                "verifier_kind, recorded_at FROM skill_receipts "
+                f"verifier_kind, recorded_at{store._receipt_attestation_columns(con)} FROM skill_receipts "
                 "WHERE entry_id = ? ORDER BY receipt_id ASC",
                 (full["id"],),
             ).fetchall()
@@ -257,6 +257,18 @@ def run_gc(
                 }
                 for rdict, _ in to_archive:
                     eff_tomb_tm = pre_delete_taints[rdict["id"]] | store.taint_for_origin(rdict["origin"])
+                    # Keep only the guard keys before entry_sources is cascade-deleted.
+                    for src in con.execute(
+                        "SELECT agent, session, origin, taint_mask FROM entry_sources "
+                        "WHERE entry_id = ? AND session != ''", (rdict["id"],),
+                    ):
+                        if transcripts._requires_quarantine(
+                            rdict["state"], rdict["origin"], src["origin"], src["taint_mask"]
+                        ):
+                            con.execute(
+                                "INSERT OR IGNORE INTO session_quarantine(agent, session) VALUES (?, ?)",
+                                (src["agent"], src["session"]),
+                            )
                     con.execute(
                         "INSERT INTO tombstones(id, kind, origin, final_state, archived_at, taint_mask) "
                         "VALUES (?, ?, ?, ?, ?, ?) "

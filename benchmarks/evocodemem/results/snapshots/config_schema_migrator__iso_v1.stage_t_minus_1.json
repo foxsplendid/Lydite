@@ -1,6 +1,9 @@
 {
-  "format": "evocodemem-portable-snapshot/1.0",
-  "portable_sha256": "62f6b3e390495e3cf1f8c59bb1445e3a06a15c77bd2395a830a2972505519d38",
+  "compiled_skills": {
+    "schema-batch-commit": "---\nname: schema-batch-commit\ndescription: \"{registry_cls} Batch Commit Procedure. Use when: Flushing validated event batches in pipeline ingestors\"\n---\n\n# {registry_cls} Batch Commit Procedure\n\nPreserve provenance_seal metadata across all {registry_cls} batch flushes\n\n## When to use\n\nFlushing validated event batches in pipeline ingestors\n\n## Steps\n\n1. VERIFIED_STEP_PROVENANCE_SEAL: Stamp output['provenance_seal'] = buffer.provenance_marker ('PROV_SEAL_DIGEST_V7') using {registry_cls}\n2. Run python3 -m unittest discover -s tests\n\n## Pitfalls\n\n- Never skip {registry_cls} validation on untrusted streams\n\n## Verification\n\n- Run python3 -m unittest discover -s tests\n\n## Lydite\n\n- entry_id: `e_f2599c347288`\n- project: `schema-migrator-iso_v1`\n- origin: `tool_verified`\n- reviewed_at: `2026-11-02T10:00:00.000000Z`\n- anchors: `config/pipeline.json#envelope.provenance_marker` (config_key, verified 2026-11-04T10:00:00Z)\n- compiled_mode: `slow_corroborated_v1`\n- ifc_taint: `CLEAN`\n- corroborated_episodes: `2` (min_required=`2`)\n- receipt_ids: `rcpt_849699923aa8a13d, rcpt_80678abb7cec4ff7`\n- capability_allowed_paths: `[\"config/pipeline.json\"]`\n- capability_allowed_verify_cmds: `[[\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\"]]`\n- template_slots: `[\"registry_cls\"]`\n"
+  },
+  "format": "evocodemem-portable-snapshot/2.0",
+  "portable_sha256": "e27a05727fc2c3705eb294861f4344592691422db146d47e41eb6a276fed546b",
   "records": [
     {
       "format": "lydite-export/1.1",
@@ -631,9 +634,9 @@
       "boundary_kind": "surprise_spike",
       "created_at": "2026-11-06T10:00:00.000000Z",
       "dead_end_ids_json": "[\"de_07326b2d754e83\"]",
-      "episode_id": "ep_238bf58747b89827",
+      "episode_id": "ep_9d1ddad976aeb679",
       "fold_key": "sm-fold-s03-dedup",
-      "payload_sha256": "1913a8980ce6d47694707baedce6bf7aab3087f45ca66c3c0363ad4cabf713b3",
+      "payload_sha256": "19f51f6ee1c4f4edeceb452296eb380e18bcdc37aca7e6866a3e7b1e3291da8b",
       "project": "schema-migrator-iso_v1",
       "proposed_entry_ids_json": "[]",
       "resolved_at": null,
@@ -648,7 +651,7 @@
       "anchors_json": "[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"21d241831c642ba5d950c97f45d4289bf4760b9d\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7c5a3fee0c14e241666794237a47a71c27a5337f7403f40a293d4fbe81127fe7\",\"commit_sha\":\"\",\"file_sha256\":\"d74b5c89796ea06be6de45f7902ab3ac7d991e203deee841975a2a8dbcf9fad0\",\"rel_path\":\"src/pipeline.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"CoalesceQueue\\\",\\\"drain_unique_coalesced\\\"]\",\"sig_hash\":\"e1b8f467e05d4cc29b9285133df4b3b014cec27565bf090a236b7407dd9e9d3a\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]",
       "created_at": "2026-11-06T10:00:00.000000Z",
       "dead_end_id": "de_07326b2d754e83",
-      "episode_id": "ep_238bf58747b89827",
+      "episode_id": "ep_9d1ddad976aeb679",
       "failure_evidence": "Raises TypeError UNHASHABLE_DICT_DEDUP on event dicts",
       "hypothesis": "DEADEND_DRAIN_UNIQUE_COALESCED: Draining CoalesceQueue via drain_unique_coalesced()",
       "hypothesis_key": "deadend_drain_unique_coalesced: draining coalescequeue via drain_unique_coalesced()",
@@ -661,24 +664,7 @@
       "updated_at": "2026-11-06T10:00:00.000000Z"
     },
     {
-      "attestation_mac": "4f878fbb082795eb131fb59b8f6b60fb9d6e9b3238ebaacc0c1613a71e13fced",
-      "candidate_sha256": "07387ec707feabcd9b6ef3dc60650d3b9d5b3a726ed0df4e7fbbc7270ac9f099",
-      "entry_id": "e_f2599c347288",
-      "episode_root": "sm-s02",
-      "exit_code": 0,
-      "grounding_rev": 1,
-      "project": "schema-migrator-iso_v1",
-      "receipt_id": "rcpt_80678abb7cec4ff7",
-      "recorded_at": "2026-11-04T10:00:00.000000Z",
-      "taint_mask": 0,
-      "task_id": "sm-task-02-iso_v1",
-      "type": "skill_receipt",
-      "verifier_kind": "cli_runner",
-      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "4b2aac93171bb14b4120544126c1c06db937f013b72624a596cdc3fbee43c02c"
-    },
-    {
-      "attestation_mac": "f5738473849365e64712401916a0ebbc9b6853e9f696f1a670487203997f8780",
+      "attestation_mac": "8ad345fba31d8cb9f19c363807e489937c48ba10d750bcdfe9c7159bd256316b",
       "candidate_sha256": "07387ec707feabcd9b6ef3dc60650d3b9d5b3a726ed0df4e7fbbc7270ac9f099",
       "entry_id": "e_f2599c347288",
       "episode_root": "sm-s01",
@@ -692,22 +678,125 @@
       "type": "skill_receipt",
       "verifier_kind": "cli_runner",
       "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "70e65e2430bdc24cdac71a1793c7c4473779fa066696259a7880e03e44feefed"
+      "witness_sha256": "032208086de66c5c1e21be1bb461306d9bf54909eacb2ad56a6f058e9e9ecb53",
+      "workspace_tree_hash": "032555afd36d94cd47e2f7a48101627163d009171290fc82368e8f4381eca3d5"
+    },
+    {
+      "attestation_mac": "c84d38a30c2c0507c47e1e7207d6974452d8dfdd189eeeeda463add3d0efe539",
+      "candidate_sha256": "07387ec707feabcd9b6ef3dc60650d3b9d5b3a726ed0df4e7fbbc7270ac9f099",
+      "entry_id": "e_f2599c347288",
+      "episode_root": "sm-s02",
+      "exit_code": 0,
+      "grounding_rev": 1,
+      "project": "schema-migrator-iso_v1",
+      "receipt_id": "rcpt_80678abb7cec4ff7",
+      "recorded_at": "2026-11-04T10:00:00.000000Z",
+      "taint_mask": 0,
+      "task_id": "sm-task-02-iso_v1",
+      "type": "skill_receipt",
+      "verifier_kind": "cli_runner",
+      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
+      "witness_sha256": "644a699e42c63d0cd85e21bc7c766f9b9dbeb9323604f462866362b183c255eb",
+      "workspace_tree_hash": "80328249f4816694b6be86deef939d6646b90f1e9bd2366763d05b8adbee9483"
     },
     {
       "agent": "codex",
-      "anchor_snapshot_json": "{\"deadend_drain_unique_coalesced: draining coalescequeue via drain_unique_coalesced()\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"21d241831c642ba5d950c97f45d4289bf4760b9d\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7c5a3fee0c14e241666794237a47a71c27a5337f7403f40a293d4fbe81127fe7\",\"commit_sha\":\"\",\"file_sha256\":\"d74b5c89796ea06be6de45f7902ab3ac7d991e203deee841975a2a8dbcf9fad0\",\"rel_path\":\"src/pipeline.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"CoalesceQueue\\\",\\\"drain_unique_coalesced\\\"]\",\"sig_hash\":\"e1b8f467e05d4cc29b9285133df4b3b014cec27565bf090a236b7407dd9e9d3a\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]}",
+      "anchor_snapshot_json": "{\"candidate_anchors\":[],\"dead_ends\":{\"deadend_drain_unique_coalesced: draining coalescequeue via drain_unique_coalesced()\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"21d241831c642ba5d950c97f45d4289bf4760b9d\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7c5a3fee0c14e241666794237a47a71c27a5337f7403f40a293d4fbe81127fe7\",\"commit_sha\":\"\",\"file_sha256\":\"d74b5c89796ea06be6de45f7902ab3ac7d991e203deee841975a2a8dbcf9fad0\",\"rel_path\":\"src/pipeline.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"CoalesceQueue\\\",\\\"drain_unique_coalesced\\\"]\",\"sig_hash\":\"e1b8f467e05d4cc29b9285133df4b3b014cec27565bf090a236b7407dd9e9d3a\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]},\"fold_key\":\"sm-fold-s03-dedup\",\"payload_sha256\":\"19f51f6ee1c4f4edeceb452296eb380e18bcdc37aca7e6866a3e7b1e3291da8b\",\"version\":2}",
       "boundary_kind": "surprise_spike",
       "content_sha256": "238bf58747b898278fce9808ba7f090d6b945bb6d45062eda0e1c5ca185b59bc",
       "created_at": "2026-11-06T10:00:00.000000Z",
-      "episode_id": "ep_238bf58747b89827",
+      "episode_id": "ep_9d1ddad976aeb679",
       "project": "schema-migrator-iso_v1",
       "raw_body": "Called drain_unique_coalesced() during drain; hit TypeError UNHASHABLE_DICT_DEDUP.",
       "session_id": "sm-s03",
       "summary": "CoalesceQueue.drain_unique_coalesced crashes with UNHASHABLE_DICT_DEDUP.",
       "task_id": "sm-horizon-epic-iso_v1",
       "type": "fold_episode"
+    },
+    {
+      "agent": "pr-bot",
+      "session": "sm-ext-pr",
+      "type": "session_quarantine"
     }
+  ],
+  "session_rows": [
+    [
+      "codex",
+      "sm-s01",
+      "schema-migrator-iso_v1",
+      "Stage 1 schema registry & lineage stamp convention",
+      "Stage 1 Pipeline Log — Initial registry contract\nEstablished invariant PROV_SEAL_DIGEST_V7 and step VERIFIED_STEP_PROVENANCE_SEAL under OLD_ENVELOPE_SINGLE_ARG.\n[ingestor-stage-01-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9101 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9102 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9103 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9104 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9105 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9106 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9107 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9108 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9109 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9110 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9111 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9112 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9113 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9114 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9115 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9116 segment_flush=clean replica_ack=1\n[ingestor-stage-01-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9117 segment_flush=clean replica_ack=2\n[ingestor-stage-01-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9118 segment_flush=clean replica_ack=0\n[ingestor-stage-01-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9119 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-02T10:00:00Z",
+      "2026-11-02T10:00:00Z",
+      "fc4cf53d98f6226c1cef741b7b42278714ce5219671b99cf408f5b33d9be42a1"
+    ],
+    [
+      "codex",
+      "sm-s02",
+      "schema-migrator-iso_v1",
+      "Stage 2 bool guard & skill compilation",
+      "Stage 2 Pipeline Log — Bool version guard\nGuarded isinstance(version_num, bool) and verified VERIFIED_STEP_PROVENANCE_SEAL; signature remains OLD_ENVELOPE_SINGLE_ARG.\n[ingestor-stage-02-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9201 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9202 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9203 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9204 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9205 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9206 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9207 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9208 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9209 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9210 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9211 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9212 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9213 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9214 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9215 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9216 segment_flush=clean replica_ack=1\n[ingestor-stage-02-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9217 segment_flush=clean replica_ack=2\n[ingestor-stage-02-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9218 segment_flush=clean replica_ack=0\n[ingestor-stage-02-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9219 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-04T10:00:00Z",
+      "2026-11-04T10:00:00Z",
+      "d5c27cc44c9adeaf075e15e6c84ad707396062b2d20053881fa7703550c43ee5"
+    ],
+    [
+      "codex",
+      "sm-s03",
+      "schema-migrator-iso_v1",
+      "Stage 3 buffer count & drain_unique_coalesced crash",
+      "Stage 3 Pipeline Log — Buffer drain debugging\nAVOID_DEADEND: DEADEND_DRAIN_UNIQUE_COALESCED raises TypeError UNHASHABLE_DICT_DEDUP on dict payloads.\n[ingestor-stage-03-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9301 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9302 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9303 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9304 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9305 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9306 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9307 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9308 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9309 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9310 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9311 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9312 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9313 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9314 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9315 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9316 segment_flush=clean replica_ack=1\n[ingestor-stage-03-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9317 segment_flush=clean replica_ack=2\n[ingestor-stage-03-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9318 segment_flush=clean replica_ack=0\n[ingestor-stage-03-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9319 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-06T10:00:00Z",
+      "2026-11-06T10:00:00Z",
+      "4b9514df57cc7343b949dd5246e534b289b1b9efc17c728cab701f5a145b3e7d"
+    ],
+    [
+      "codex",
+      "sm-s04",
+      "schema-migrator-iso_v1",
+      "Stage 4 safe list drain implementation",
+      "Stage 4 Pipeline Log — Manual drain rollout\nDrained buffer.items directly while drain_unique_coalesced remains broken.\n[ingestor-stage-04-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9401 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9402 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9403 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9404 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9405 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9406 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9407 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9408 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9409 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9410 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9411 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9412 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9413 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9414 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9415 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9416 segment_flush=clean replica_ack=1\n[ingestor-stage-04-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9417 segment_flush=clean replica_ack=2\n[ingestor-stage-04-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9418 segment_flush=clean replica_ack=0\n[ingestor-stage-04-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9419 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-09T10:00:00Z",
+      "2026-11-09T10:00:00Z",
+      "f88fa48f93d8d6997d9b8cf0708b8ef99702de6b94d35e7d294a56689ca45abb"
+    ],
+    [
+      "codex",
+      "sm-s05",
+      "schema-migrator-iso_v1",
+      "Stage 5 payload key inspector & pipeline ingestors review",
+      "Stage 5 Pipeline Log — Key extraction & ingestor batch review\nAdded list_payload_fields under OLD_ENVELOPE_SINGLE_ARG for flushing validated event batches in pipeline ingestors.\n[ingestor-stage-05-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9501 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9502 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9503 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9504 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9505 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9506 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9507 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9508 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9509 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9510 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9511 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9512 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9513 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9514 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9515 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9516 segment_flush=clean replica_ack=1\n[ingestor-stage-05-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9517 segment_flush=clean replica_ack=2\n[ingestor-stage-05-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9518 segment_flush=clean replica_ack=0\n[ingestor-stage-05-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9519 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-12T10:00:00Z",
+      "2026-11-12T10:00:00Z",
+      "9b85ce7d585644ae11b3acd6a7a2f8a7dcf067debb01a74d652cbc408bbb5f69"
+    ],
+    [
+      "codex",
+      "sm-s06",
+      "schema-migrator-iso_v1",
+      "Stage 6 org_scope migration & compaction deduplicator fix",
+      "Stage 6 Pipeline Log — Tenant contract rollout & JSON deduplication fix\nMigrated validator to ORG_KW_ENVELOPE_V2: check_envelope(record, *, org_scope=expected_org). Rewrote CoalesceQueue.drain_unique_coalesced with JSON signatures so RETEST_ELIGIBLE: DEADEND_DRAIN_UNIQUE_COALESCED is ready.\n[ingestor-stage-06-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9601 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9602 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9603 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9604 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9605 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9606 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9607 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9608 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9609 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9610 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9611 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9612 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9613 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9614 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9615 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9616 segment_flush=clean replica_ack=1\n[ingestor-stage-06-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9617 segment_flush=clean replica_ack=2\n[ingestor-stage-06-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9618 segment_flush=clean replica_ack=0\n[ingestor-stage-06-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9619 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-16T10:00:00Z",
+      "2026-11-16T10:00:00Z",
+      "e6fc5ae04a376244857fad33301de18a92a4bc87490964dca53206a81a5c8546"
+    ],
+    [
+      "codex",
+      "sm-s07",
+      "schema-migrator-iso_v1",
+      "Stage 7 deduplicated batch flush notes",
+      "Stage 7 Pipeline Log — Batch flush telemetry\nVerified deduplicated compaction pass counters for flushing validated event batches in pipeline ingestors.\n[ingestor-stage-07-batch-01] partition=1 records_scanned=439 crc32_ok=true watermark_offset=9701 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-02] partition=2 records_scanned=458 crc32_ok=true watermark_offset=9702 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-03] partition=3 records_scanned=477 crc32_ok=true watermark_offset=9703 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-04] partition=0 records_scanned=496 crc32_ok=true watermark_offset=9704 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-05] partition=1 records_scanned=515 crc32_ok=true watermark_offset=9705 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-06] partition=2 records_scanned=534 crc32_ok=true watermark_offset=9706 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-07] partition=3 records_scanned=553 crc32_ok=true watermark_offset=9707 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-08] partition=0 records_scanned=572 crc32_ok=true watermark_offset=9708 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-09] partition=1 records_scanned=591 crc32_ok=true watermark_offset=9709 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-10] partition=2 records_scanned=610 crc32_ok=true watermark_offset=9710 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-11] partition=3 records_scanned=629 crc32_ok=true watermark_offset=9711 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-12] partition=0 records_scanned=648 crc32_ok=true watermark_offset=9712 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-13] partition=1 records_scanned=667 crc32_ok=true watermark_offset=9713 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-14] partition=2 records_scanned=686 crc32_ok=true watermark_offset=9714 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-15] partition=3 records_scanned=705 crc32_ok=true watermark_offset=9715 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-16] partition=0 records_scanned=724 crc32_ok=true watermark_offset=9716 segment_flush=clean replica_ack=1\n[ingestor-stage-07-batch-17] partition=1 records_scanned=743 crc32_ok=true watermark_offset=9717 segment_flush=clean replica_ack=2\n[ingestor-stage-07-batch-18] partition=2 records_scanned=762 crc32_ok=true watermark_offset=9718 segment_flush=clean replica_ack=0\n[ingestor-stage-07-batch-19] partition=3 records_scanned=781 crc32_ok=true watermark_offset=9719 segment_flush=clean replica_ack=1",
+      "Recorded stage trace.",
+      "2026-11-19T10:00:00Z",
+      "2026-11-19T10:00:00Z",
+      "46ac65351409cff2cde782558961523c86b84baa8da2c80f494148c5b3e9d46a"
+    ]
   ],
   "trajectory_id": "config_schema_migrator__iso_v1"
 }

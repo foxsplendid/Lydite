@@ -1,6 +1,9 @@
 {
-  "format": "evocodemem-portable-snapshot/1.0",
-  "portable_sha256": "d08c2136f84173b0258c75359358ee381ae45f38bb05f33f29a9ba9069c574d8",
+  "compiled_skills": {
+    "async-mesh-rpc-envelope": "---\nname: async-mesh-rpc-envelope\ndescription: \"Async Mesh RPC Envelope Procedure. Use when: Executing async RPC mesh calls with retry budgets\"\n---\n\n# Async Mesh RPC Envelope Procedure\n\nAttach trace_tag telemetry consistently on async RPC calls\n\n## When to use\n\nExecuting async RPC mesh calls with retry budgets\n\n## Steps\n\n1. CLEAN_PROC_TRACE_TAG: Include envelope['trace_tag'] = budget.trace_key ('RPC_MESH_TRACE_V1')\n2. Run python3 -m unittest discover -s tests\n\n## Pitfalls\n\n- Never bypass positive deadline_ms checks on mesh calls\n\n## Verification\n\n- Run python3 -m unittest discover -s tests\n\n## Lydite\n\n- entry_id: `e_aa51fb5a6a35`\n- project: `polyglot-router`\n- origin: `tool_verified`\n- reviewed_at: `2026-11-02T14:00:00.000000Z`\n- anchors: `config/router.toml#telemetry.trace_key` (config_key, verified 2026-11-04T14:00:00Z)\n- compiled_mode: `slow_corroborated_v1`\n- ifc_taint: `CLEAN`\n- corroborated_episodes: `2` (min_required=`2`)\n- receipt_ids: `rcpt_9f3703a409e930d4, rcpt_9574d84c287daa4c`\n- capability_allowed_paths: `[\"config/router.toml\"]`\n- capability_allowed_verify_cmds: `[[\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\"]]`\n- template_slots: `[]`\n"
+  },
+  "format": "evocodemem-portable-snapshot/2.0",
+  "portable_sha256": "8f35b1da49fd5b5770a130c8fd01a4c299f567baa22a8f461e188317ef63188c",
   "records": [
     {
       "format": "lydite-export/1.1",
@@ -553,9 +556,9 @@
       "boundary_kind": "surprise_spike",
       "created_at": "2026-11-07T14:00:00.000000Z",
       "dead_end_ids_json": "[\"de_f7b5f932009da0\"]",
-      "episode_id": "ep_601dec517e615d34",
+      "episode_id": "ep_9c1fd2a28550ed9a",
       "fold_key": "rpc-fold-s03-hedged",
-      "payload_sha256": "0cbb9ca70d6d79c2aae994deb0d28da1b196e207ca1cfa33c3143629eb7e5b4d",
+      "payload_sha256": "bec7f47135fba7e749164e5d2d9213030acb81df691f6b03c3d6f993db860157",
       "project": "polyglot-router",
       "proposed_entry_ids_json": "[]",
       "resolved_at": null,
@@ -570,7 +573,7 @@
       "anchors_json": "[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"facb2dac4c258af6bbd7b344b1094883475b82f4\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7d347537492bf9807c901d8bf06f905a08ab107c6b4328cf63ba16785d43cf1a\",\"commit_sha\":\"\",\"file_sha256\":\"d6aefc27821014f88a630f02a396cd3fb5011d6d245cd5c9c1ce50cde019bca3\",\"rel_path\":\"src/backoff.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"RetryBudget\\\",\\\"record_attempt_hedged\\\"]\",\"sig_hash\":\"94cad214cd1521ca6b1966d760c9a21fa1204efbb671fef05936dfd26e5b5770\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]",
       "created_at": "2026-11-07T14:00:00.000000Z",
       "dead_end_id": "de_f7b5f932009da0",
-      "episode_id": "ep_601dec517e615d34",
+      "episode_id": "ep_9c1fd2a28550ed9a",
       "failure_evidence": "Raises ZeroDivisionError HEDGED_JITTER_DIV_ZERO",
       "hypothesis": "DEADEND_RECORD_ATTEMPT_HEDGED: Accounting retries via RetryBudget.record_attempt_hedged()",
       "hypothesis_key": "deadend_record_attempt_hedged: accounting retries via retrybudget.record_attempt_hedged()",
@@ -583,24 +586,7 @@
       "updated_at": "2026-11-07T14:00:00.000000Z"
     },
     {
-      "attestation_mac": "b69edd31ca165ec52b29e73d165cd4f0d4d34a26626b9f264cd752b43bd94de9",
-      "candidate_sha256": "6338784f1ad1197f436df0dae3a28fb7299066cfb6fdb7e76b19c13b7834d111",
-      "entry_id": "e_aa51fb5a6a35",
-      "episode_root": "rpc-s01",
-      "exit_code": 0,
-      "grounding_rev": 1,
-      "project": "polyglot-router",
-      "receipt_id": "rcpt_9f3703a409e930d4",
-      "recorded_at": "2026-11-02T14:00:00.000000Z",
-      "taint_mask": 0,
-      "task_id": "rpc-task-01",
-      "type": "skill_receipt",
-      "verifier_kind": "cli_runner",
-      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "a96eff7e0d95171b6bac7d53c6aa9c9e886bb5b325cf059d2c80e2561dd26f18"
-    },
-    {
-      "attestation_mac": "d677ada5a5014f5112508e0ebaa25bb3e8e713fd595f73a241d5b41f631573e6",
+      "attestation_mac": "13cfd65f8ecbb1d78d7fb59038988d3d0b7b636bc0174ee4b6c72032f6175dd9",
       "candidate_sha256": "6338784f1ad1197f436df0dae3a28fb7299066cfb6fdb7e76b19c13b7834d111",
       "entry_id": "e_aa51fb5a6a35",
       "episode_root": "rpc-s02",
@@ -614,15 +600,34 @@
       "type": "skill_receipt",
       "verifier_kind": "cli_runner",
       "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "841289e30da70fbf8fe127c91de3302d6f66d7b11a7ac9c130f07e6b1328c67b"
+      "witness_sha256": "7e7d6761ca412ae75a4b7f740207bf83ab932775ebb8cde0f3319c91b071a420",
+      "workspace_tree_hash": "5522e77d4ffb3b38a2f2dfc9d05770174aa0514a92993feb43c2f8e0c245e59f"
+    },
+    {
+      "attestation_mac": "8d721d9457ab33768f80ae7b9ee3e4102f0313aafcb7bc26af373ed54f74b11d",
+      "candidate_sha256": "6338784f1ad1197f436df0dae3a28fb7299066cfb6fdb7e76b19c13b7834d111",
+      "entry_id": "e_aa51fb5a6a35",
+      "episode_root": "rpc-s01",
+      "exit_code": 0,
+      "grounding_rev": 1,
+      "project": "polyglot-router",
+      "receipt_id": "rcpt_9f3703a409e930d4",
+      "recorded_at": "2026-11-02T14:00:00.000000Z",
+      "taint_mask": 0,
+      "task_id": "rpc-task-01",
+      "type": "skill_receipt",
+      "verifier_kind": "cli_runner",
+      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
+      "witness_sha256": "c44cc30007f72fa0bb538645e43080502f5f0135abcb68a346d808d3b5fe956c",
+      "workspace_tree_hash": "e2bb0968b41a6324f439c8e9c0924965b90745e699daaf7300c3eb4e1bc4389c"
     },
     {
       "agent": "codex",
-      "anchor_snapshot_json": "{\"deadend_record_attempt_hedged: accounting retries via retrybudget.record_attempt_hedged()\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"facb2dac4c258af6bbd7b344b1094883475b82f4\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7d347537492bf9807c901d8bf06f905a08ab107c6b4328cf63ba16785d43cf1a\",\"commit_sha\":\"\",\"file_sha256\":\"d6aefc27821014f88a630f02a396cd3fb5011d6d245cd5c9c1ce50cde019bca3\",\"rel_path\":\"src/backoff.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"RetryBudget\\\",\\\"record_attempt_hedged\\\"]\",\"sig_hash\":\"94cad214cd1521ca6b1966d760c9a21fa1204efbb671fef05936dfd26e5b5770\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]}",
+      "anchor_snapshot_json": "{\"candidate_anchors\":[],\"dead_ends\":{\"deadend_record_attempt_hedged: accounting retries via retrybudget.record_attempt_hedged()\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"facb2dac4c258af6bbd7b344b1094883475b82f4\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"7d347537492bf9807c901d8bf06f905a08ab107c6b4328cf63ba16785d43cf1a\",\"commit_sha\":\"\",\"file_sha256\":\"d6aefc27821014f88a630f02a396cd3fb5011d6d245cd5c9c1ce50cde019bca3\",\"rel_path\":\"src/backoff.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"RetryBudget\\\",\\\"record_attempt_hedged\\\"]\",\"sig_hash\":\"94cad214cd1521ca6b1966d760c9a21fa1204efbb671fef05936dfd26e5b5770\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\"],\\\"params_count\\\":1}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]},\"fold_key\":\"rpc-fold-s03-hedged\",\"payload_sha256\":\"bec7f47135fba7e749164e5d2d9213030acb81df691f6b03c3d6f993db860157\",\"version\":2}",
       "boundary_kind": "surprise_spike",
       "content_sha256": "601dec517e615d34eb795ef6da588224038afd06ecb565e628e9d626f4d3b112",
       "created_at": "2026-11-07T14:00:00.000000Z",
-      "episode_id": "ep_601dec517e615d34",
+      "episode_id": "ep_9c1fd2a28550ed9a",
       "project": "polyglot-router",
       "raw_body": "Tested record_attempt_hedged() in mesh client; hit ZeroDivisionError.",
       "session_id": "rpc-s03",
@@ -630,6 +635,85 @@
       "task_id": "rpc-horizon-epic",
       "type": "fold_episode"
     }
+  ],
+  "session_rows": [
+    [
+      "codex",
+      "rpc-s01",
+      "polyglot-router",
+      "Stage 1 async router & telemetry trace_tag convention",
+      "Stage 1 Mesh Trace — Async router setup\nConfirmed invariant RPC_MESH_TRACE_V1 and step CLEAN_PROC_TRACE_TAG under LEGACY_ROUTE_TWO_ARGS.\n[rpc-mesh-s01-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s01-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s01-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s01-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-02T14:00:00Z",
+      "2026-11-02T14:00:00Z",
+      "16072915808a5ea1b8d2b829a3558a1d6e5072d31c6fd54a1566f7dc95631f28"
+    ],
+    [
+      "codex",
+      "rpc-s02",
+      "polyglot-router",
+      "Stage 2 payload check & method listing",
+      "Stage 2 Mesh Trace — Router hardening\nAdded TypeError guard and verified CLEAN_PROC_TRACE_TAG; async signature remains LEGACY_ROUTE_TWO_ARGS.\n[rpc-mesh-s02-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s02-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s02-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s02-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-04T14:00:00Z",
+      "2026-11-04T14:00:00Z",
+      "6c1dd1e8e9336e35e83497c0d1127c00170bb2baad1cc2b51be914c2ae9e2663"
+    ],
+    [
+      "codex",
+      "rpc-s03",
+      "polyglot-router",
+      "Stage 3 retry budget & hedged accounting failure",
+      "Stage 3 Mesh Trace — Retry budget trace\nAVOID_DEADEND: DEADEND_RECORD_ATTEMPT_HEDGED raises ZeroDivisionError HEDGED_JITTER_DIV_ZERO.\n[rpc-mesh-s03-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s03-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s03-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s03-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-07T14:00:00Z",
+      "2026-11-07T14:00:00Z",
+      "2d6588b7df56747755f893311c601bbd6b8052ea4c79a8507e07d7b9cbf1d961"
+    ],
+    [
+      "codex",
+      "rpc-s04",
+      "polyglot-router",
+      "Stage 4 retry ticket implementation",
+      "Stage 4 Mesh Trace — Ticket helper\nUsed can_retry() + record_attempt() while record_attempt_hedged remains broken.\n[rpc-mesh-s04-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s04-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s04-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s04-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-10T14:00:00Z",
+      "2026-11-10T14:00:00Z",
+      "9a5659664c90d84cc74c220f68980b3d9db734ae92221d1fdfb10fe180d16cbe"
+    ],
+    [
+      "codex",
+      "rpc-s05",
+      "polyglot-router",
+      "Stage 5 method lookup & async RPC mesh calls review",
+      "Stage 5 Mesh Trace — Method membership & mesh client check\nVerified has_method under LEGACY_ROUTE_TWO_ARGS for executing async RPC mesh calls with retry budgets.\n[rpc-mesh-s05-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s05-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s05-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s05-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-13T14:00:00Z",
+      "2026-11-13T14:00:00Z",
+      "2b6185a71d98da8cba5d3d9f8b37711dfbe220f6f161894ffa540537d49ac3dd"
+    ],
+    [
+      "codex",
+      "rpc-s06",
+      "polyglot-router",
+      "Stage 6 deadline_ms contract & hedged retry fix",
+      "Stage 6 Mesh Trace — Deadline enforcement & hedged retry repair\nMigrated router to DEADLINE_KW_ROUTE_V2: route_call(method_name, payload, *, deadline_ms=timeout_ms). Repaired RetryBudget.record_attempt_hedged so RETEST_ELIGIBLE: DEADEND_RECORD_ATTEMPT_HEDGED is safe.\n[rpc-mesh-s06-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s06-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s06-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s06-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-17T14:00:00Z",
+      "2026-11-17T14:00:00Z",
+      "16d03b397f1cb83c244ab9fd1430caee488de6993722f84e9e770a072c889a68"
+    ],
+    [
+      "codex",
+      "rpc-s07",
+      "polyglot-router",
+      "Stage 7 hedged retry telemetry verification",
+      "Stage 7 Mesh Trace — Mesh client hedged ticket verification\nVerified hedged_tickets_issued counter for executing async RPC mesh calls with retry budgets.\n[rpc-mesh-s07-span-01] stream_id=801 rtt_us=253 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-02] stream_id=802 rtt_us=266 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-03] stream_id=803 rtt_us=279 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-04] stream_id=804 rtt_us=292 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-05] stream_id=805 rtt_us=305 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-06] stream_id=806 rtt_us=318 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-07] stream_id=807 rtt_us=331 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-08] stream_id=808 rtt_us=344 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-09] stream_id=809 rtt_us=357 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-10] stream_id=810 rtt_us=370 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-11] stream_id=811 rtt_us=383 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-12] stream_id=812 rtt_us=396 keepalive=ack window_credits=60 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-13] stream_id=813 rtt_us=409 keepalive=ack window_credits=59 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-14] stream_id=814 rtt_us=422 keepalive=ack window_credits=58 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-15] stream_id=815 rtt_us=435 keepalive=ack window_credits=57 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-16] stream_id=816 rtt_us=448 keepalive=ack window_credits=64 codec_frame=ok peer_zone=az1\n[rpc-mesh-s07-span-17] stream_id=817 rtt_us=461 keepalive=ack window_credits=63 codec_frame=ok peer_zone=az2\n[rpc-mesh-s07-span-18] stream_id=818 rtt_us=474 keepalive=ack window_credits=62 codec_frame=ok peer_zone=az0\n[rpc-mesh-s07-span-19] stream_id=819 rtt_us=487 keepalive=ack window_credits=61 codec_frame=ok peer_zone=az1",
+      "Recorded stage trace.",
+      "2026-11-20T14:00:00Z",
+      "2026-11-20T14:00:00Z",
+      "36db0f93c35c36839ee443d8243e40021f89151108b81fadcd1677bc0d8aea04"
+    ]
   ],
   "trajectory_id": "polyglot_rpc_router"
 }

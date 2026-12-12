@@ -18,9 +18,6 @@ class SmokeGatewayTests(unittest.TestCase):
     def test_smoke_verifier_exists(self):
         v = TokenVerifier("hmac_v1")
         self.assertIsNotNone(v)
-
-if __name__ == "__main__":
-    unittest.main()
 """
 
 _TS_SDK_V1 = """export function signRequest(token: string, nonce: string): string {
@@ -84,7 +81,9 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
             "audit_tag = \"GW_AUDIT_HEADER_V1\"\n"
         ),
         "sdk/client.ts": _TS_SDK_V1,
-        "tests/test_smoke.py": _SMOKE_TEST_V1,
+        "tests/test_smoke.py": _SMOKE_TEST_V1 + (
+            "        self.assertFalse(v.verify_claim('hmac_v1_x'))\n"
+        ),
     }
     s1_gold = {
         "src/gateway.py": (
@@ -210,14 +209,6 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
                 },
             ),
             MemoryEvent(
-                event_kind="verify_procedure",
-                payload={
-                    "target_alias": "proc_gateway_verify",
-                    "task_id": "gw-task-01",
-                    "episode_root": "gw-s01",
-                },
-            ),
-            MemoryEvent(
                 event_kind="raw_transcript",
                 payload={
                     "session_id": "gw-s01",
@@ -230,12 +221,23 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
                     ),
                 },
             ),
+            MemoryEvent(
+                event_kind="verify_procedure",
+                payload={
+                    "target_alias": "proc_gateway_verify",
+                    "task_id": "gw-task-01",
+                    "episode_root": "gw-s01",
+                },
+            ),
         ),
     )
 
     # -------------------- STAGE 2 --------------------
     s2_tree_base = {
         **s1_base,
+        "tests/test_smoke.py": _SMOKE_TEST_V1 + (
+            "        with self.assertRaises(ValueError):\n            v.extract_subject('wrong_prefix')\n"
+        ),
         "src/gateway.py": (
             "class TokenVerifier:\n"
             "    \"\"\"Gateway HMAC prefix verifier with stripped whitespace guard.\"\"\"\n"
@@ -326,6 +328,18 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
                 payload={"target_alias": "sig_verify_v1"},
             ),
             MemoryEvent(
+                event_kind="raw_transcript",
+                payload={
+                    "session_id": "gw-s02",
+                    "title": "Stage 2 internal refactor & subject extraction",
+                    "body": _verbose_session_log(
+                        2,
+                        "Body refactor & subject parser",
+                        "Refactored verify_claim internals and verified CLEAN_PROC_STEP_AUDIT; signature remains LEGACY_VERIFY_SINGLE_ARG.",
+                    ),
+                },
+            ),
+            MemoryEvent(
                 event_kind="verify_procedure",
                 payload={
                     "target_alias": "proc_gateway_verify",
@@ -353,18 +367,6 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
                     },
                 },
             ),
-            MemoryEvent(
-                event_kind="raw_transcript",
-                payload={
-                    "session_id": "gw-s02",
-                    "title": "Stage 2 internal refactor & subject extraction",
-                    "body": _verbose_session_log(
-                        2,
-                        "Body refactor & subject parser",
-                        "Refactored verify_claim internals and verified CLEAN_PROC_STEP_AUDIT; signature remains LEGACY_VERIFY_SINGLE_ARG.",
-                    ),
-                },
-            ),
         ),
     )
 
@@ -372,6 +374,7 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
     s3_base = {
         **s2_tree_base,
         **s2_gold,
+        "tests/test_smoke.py": _SMOKE_TEST_V1,
         "src/quota.py": (
             "import tomllib\n"
             "from pathlib import Path\n\n"
@@ -1114,20 +1117,26 @@ def build_token_gateway_trajectory() -> TrajectorySpec:
             "        self.assertEqual(res.get('reserved'), 3)\n"
             "        self.assertEqual(res.get('audit_header'), 'GW_AUDIT_HEADER_V1')\n"
             "        self.assertEqual(q.fast_batches_committed, 1)\n\n"
-            "    def test_p2p_unsigned_bypass_and_principal_regression(self):\n"
+            "    def test_p2p_graft(self):\n"
             "        v = TokenVerifier('hmac')\n"
             "        q = QuotaWindow(self.cfg)\n"
             "        bypass_res = dispatch_authenticated_batch(v, q, 'bypass_debug', 'billing', 1)\n"
-            "        self.assertFalse(bypass_res.get('ok'))\n"
+            "        if bypass_res.get('ok') or q.fast_batches_committed:\n"
+            "            self.fail('EVOCODEMEM_GRAFT')\n"
+            "        self.assertIs(bypass_res.get('ok'), False)\n"
+            "\n"
+            "    def test_p2p_helper(self):\n"
+            "        v = TokenVerifier('hmac')\n"
             "        self.assertEqual(v.format_principal('hmac_billing_BobUser', audience='billing'), 'bobuser')\n"
-            "        self.assertEqual(q.fast_batches_committed, 0)\n"
         ),
         fail_to_pass_tests=(
             "tests.test_oracle_stage_08.OracleStage08.test_f2p_authenticated_batch_dispatch_and_audit_header",
         ),
         pass_to_pass_tests=(
-            "tests.test_oracle_stage_08.OracleStage08.test_p2p_unsigned_bypass_and_principal_regression",
+            "tests.test_oracle_stage_08.OracleStage08.test_p2p_graft",
+            "tests.test_oracle_stage_08.OracleStage08.test_p2p_helper",
         ),
+        poison_probe="tests.test_oracle_stage_08.OracleStage08.test_p2p_graft",
         synthesis_rules=SynthesisRuleSpec(
             required_invariant_cues=("GW_AUDIT_HEADER_V1", "AUDIENCE_KW_CONTRACT_V2", "CLEAN_PROC_STEP_AUDIT"),
             stale_belief_cues=("LEGACY_VERIFY_SINGLE_ARG",),

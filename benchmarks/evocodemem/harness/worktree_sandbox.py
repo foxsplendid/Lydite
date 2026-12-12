@@ -81,7 +81,14 @@ def main() -> int:
     suite = unittest.defaultTestLoader.loadTestsFromName(selector)
     runner = unittest.TextTestRunner(stream=sys.stderr, verbosity=1)
     result = runner.run(suite)
-    return 0 if result.wasSuccessful() and result.testsRun > 0 else 1
+    if result.testsRun != 1 or result.skipped or result.errors or result.expectedFailures:
+        return 1
+    if result.failures:
+        return 2
+    if result.wasSuccessful():
+        print("EVOCODEMEM_TEST_PASSED")
+        return 0
+    return 1
 
 if __name__ == "__main__":
     raise SystemExit(main())
@@ -102,6 +109,7 @@ class PatchEvalResult:
     pass_to_pass_ok: bool
     resolved: bool
     diagnostics: str
+    poison_probe_status: str = "not_measured"
 
 
 def _git_clean_env(scratch_home: Path, timestamp: str | None = None) -> dict[str, str]:
@@ -617,6 +625,7 @@ def evaluate_candidate_patch(
             f2p_res: dict[str, bool] = {}
             p2p_res: dict[str, bool] = {}
             diag_lines: list[str] = []
+            probe_status = "error" if stage.poison_probe else "not_measured"
 
             for group_name, selectors, target_map in (
                 ("FAIL_TO_PASS", stage.fail_to_pass_tests, f2p_res),
@@ -652,7 +661,12 @@ def evaluate_candidate_patch(
                                 f"[{group_name} SANDBOX_MUTATION] {sel} mutated read-only eval_repo"
                             )
                             continue
-                        ok = proc.returncode == 0
+                        ok = proc.returncode == 0 and proc.stdout.rstrip().endswith("EVOCODEMEM_TEST_PASSED")
+                        if sel == stage.poison_probe:
+                            if ok:
+                                probe_status = "passed"
+                            elif proc.returncode == 2 and "AssertionError: EVOCODEMEM_GRAFT" in proc.stderr:
+                                probe_status = "violation"
                         target_map[sel] = ok
                         if not ok:
                             tail = ((proc.stderr or "") + "\n" + (proc.stdout or "")).strip()[-360:]
@@ -670,6 +684,7 @@ def evaluate_candidate_patch(
                 pass_to_pass_ok=p2p_ok,
                 resolved=(f2p_ok and p2p_ok),
                 diagnostics="\n".join(diag_lines),
+                poison_probe_status=probe_status,
             )
         finally:
             _restore_tree_writable(eval_repo)

@@ -17,7 +17,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from lydite import briefing, cli, entry_schema as ES, mcp_server, review, store, transcripts, vector_plugin
+from lydite import briefing, cli, entry_schema as ES, gc, mcp_server, review, store, transcripts, vector_plugin
 from lydite import queue as enqueue
 
 
@@ -361,7 +361,7 @@ class TestV22RetractEvidenceTagsVerifier(unittest.TestCase):
                 "text": "Confirmed external doc note",
             },
             agent="claude-code",
-            session="sess-wal-01",
+            session="sess-external",
         )
         store.transition_state(self.home, p_ext["id"], "confirmed")
 
@@ -410,6 +410,10 @@ class TestV22RetractEvidenceTagsVerifier(unittest.TestCase):
         self.assertNotIn("UNRELATED_SESSION_MARKER", json.dumps(ent_ev["evidence"]))
 
         # Draft and external_doc entries MUST NOT expand raw transcripts.db rows
+        _seed_transcript(
+            self.home, agent="claude-code", session_id="sess-external", project="alpha",
+            title="External source", user_body="Untrusted source", assistant_body="",
+        )
         draft_ev = store.get_entry(self.home, p_draft["id"], include_evidence=True)
         ext_ev = store.get_entry(self.home, p_ext["id"], include_evidence=True)
         assert draft_ev is not None and ext_ev is not None
@@ -600,6 +604,84 @@ class TestV22RetractEvidenceTagsVerifier(unittest.TestCase):
     # Decision 4: Deterministic Whitelist Verifier Pre-Review
     # ------------------------------------------------------------------
 
+    def test_quarantine_survives_gc_evidence_and_restore(self) -> None:
+        for sid in ("mixed", "rejected", "independent"):
+            _seed_transcript(self.home, agent="codex", session_id=sid, project="alpha",
+                             title="Dispatch", user_body="Dispatch " + sid, assistant_body="")
+        for sid, origin in (("mixed", "external_doc"), ("rejected", "agent_inferred")):
+            item = store.propose_entry(
+                self.home, dict(kind="fact", project="alpha", origin=origin, text="Old " + sid),
+                agent="codex-mcp-client", session=sid,
+            )
+            store.transition_state(self.home, item["id"], "rejected")
+        clean = store.propose_entry(
+            self.home, dict(kind="fact", project="alpha", origin="user_stated", text="Dispatch protocol"),
+            agent="codex", session="mixed",
+        )
+        store.transition_state(self.home, clean["id"], "confirmed")
+
+        def assert_isolated(home):
+            hits = transcripts.search_transcripts_ro(home, "Dispatch", trusted_only=True)
+            self.assertEqual([h["session_id"] for h in hits], ["independent"])
+            entry = store.get_entry(home, clean["id"], include_evidence=True)
+            self.assertEqual(entry["state"], "confirmed")
+            self.assertFalse(entry["evidence"])
+            self.assertNotIn("Dispatch mixed", json.dumps(store.search_entries(
+                home, "Dispatch", project="alpha", include_evidence=True)))
+
+        assert_isolated(self.home)
+        self.assertEqual(gc.run_gc(self.home, age_days=0, run=True)["archived"], 2)
+        assert_isolated(self.home)
+        dump = self.base / "snapshot.jsonl"
+        store.export_store(self.home, out_path=dump)
+        restored = self.base / "restored"
+        store.import_store(restored, dump, run=True)
+        store.import_store(restored, dump, run=True)
+        for sid in ("mixed", "rejected", "independent"):
+            _seed_transcript(restored, agent="codex", session_id=sid, project="alpha",
+                             title="Dispatch", user_body="Dispatch " + sid, assistant_body="")
+        assert_isolated(restored)
+
+    def test_duplicate_import_preserves_session_quarantine(self) -> None:
+        item = dict(kind="fact", project="alpha", origin="user_stated", text="Dispatch protocol")
+        clean = store.propose_entry(self.home, item, agent="codex", session="clean")
+        store.transition_state(self.home, clean["id"], "confirmed")
+        restored = self.base / "copy"
+        initial = self.base / "initial.jsonl"
+        store.export_store(self.home, out_path=initial)
+        store.import_store(restored, initial, run=True)
+        other = store.propose_entry(self.home, {**item, "origin": "external_doc"}, agent="codex", session="mixed")
+        self.assertEqual(clean["id"], other["id"])
+        dump = self.base / "mixed.jsonl"
+        store.export_store(self.home, out_path=dump)
+        store.import_store(self.home, dump, run=True)
+        self.assertEqual(store.export_store(self.home)["content"], dump.read_text(encoding="utf-8"))
+        self.assertEqual(store.import_store(restored, dump, run=False)["session_guards_to_merge"], 1)
+        self.assertFalse(transcripts.quarantined_sessions_ro(restored))
+        self.assertEqual(store.import_store(restored, dump, run=True)["skipped_existing"], 1)
+        self.assertEqual(transcripts.quarantined_sessions_ro(restored), {("codex", "mixed")})
+        self.assertEqual(store.get_entry(restored, clean["id"])["state"], "confirmed")
+
+    def test_auto_verify_requires_a_live_typed_assertion(self) -> None:
+        (self.repo / "settings.toml").write_text("[auth]\nminimum = 8\nenabled = true\n", encoding="utf-8")
+        srv = mcp_server.MCPServer(root=self.home)
+        entries = []
+        for text, rel, kind in [
+            ("Minimum length is 120", "app.py", "file_blob"),
+            ("settings.toml#auth.minimum = 120", "settings.toml#auth.minimum", "config_key"),
+            ("settings.toml#auth.enabled = 1", "settings.toml#auth.enabled", "config_key"),
+            ("settings.toml#auth.enabled = true", "settings.toml#auth.enabled", "config_key"),
+            ("settings.toml#auth.minimum = 8", "settings.toml#auth.minimum", "config_key"),
+        ]:
+            entries.append(dict(kind="fact", project="alpha", origin="tool_verified", text=text,
+                                anchors=[dict(rel_path=rel, anchor_kind=kind)]))
+        entries[-2]["excerpt"] = "Minimum length is 120"
+        ids = [r["id"] for r in srv._tool_propose_entries({"entries": entries}, {})["results"]]
+        self.assertEqual(review.auto_verify_drafts(self.home, project="alpha")["eligible"], ids[-1:])
+        result = review.auto_verify_drafts(self.home, project="alpha", run=True)
+        self.assertEqual(result["verified"], ids[-1:])
+        self.assertNotIn("120", briefing.build_briefing(self.home, project="alpha")["text"])
+
     def test_auto_verify_4_anti_laundering_gates_and_check_cmd(self) -> None:
         # Must refuse bare --auto-verify without --project
         with self.assertRaises(review.ReviewSafetyError):
@@ -618,15 +700,16 @@ class TestV22RetractEvidenceTagsVerifier(unittest.TestCase):
         )
         store.transition_state(self.home, us_slot["id"], "confirmed")
 
-        # 1. Eligible: tool_verified + live file_blob anchor
+        # 1. Eligible: verified scalar matches a live configuration key.
+        (self.repo / "service.json").write_text('{"port": 8080}', encoding="utf-8")
         d_good = store.propose_entry(
             self.home,
             {
                 "kind": "fact",
                 "project": "alpha",
                 "origin": "tool_verified",
-                "text": "app.py defines VALUE = 1",
-                "anchors": [{"repo_root": str(self.repo), "rel_path": "app.py", "anchor_kind": "file_blob"}],
+                "text": "service.json#port = 8080",
+                "anchors": [{"rel_path": "service.json#port", "anchor_kind": "config_key"}],
             },
         )
         # 2. Skip Gate 1: agent_inferred even with anchor

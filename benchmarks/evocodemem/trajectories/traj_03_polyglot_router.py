@@ -18,9 +18,6 @@ class SmokeRouterTests(unittest.TestCase):
     def test_router_table_init(self):
         r = RpcRouter({"ping": lambda x: "pong"})
         self.assertIn("ping", r.handlers)
-
-if __name__ == "__main__":
-    unittest.main()
 """
 
 _RUST_FRAME_V1 = """pub fn decode_header<'a>(buf: &'a [u8]) -> &'a [u8] {
@@ -86,7 +83,9 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
             "trace_key = \"RPC_MESH_TRACE_V1\"\n"
         ),
         "native/frame.rs": _RUST_FRAME_V1,
-        "tests/test_smoke.py": _SMOKE_ROUTER_TEST,
+        "tests/test_smoke.py": _SMOKE_ROUTER_TEST + (
+            "        import asyncio\n        with self.assertRaises(ValueError):\n            asyncio.run(r.route_call('', {}))\n"
+        ),
     }
     s1_gold = {
         "src/router.py": (
@@ -215,14 +214,6 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
                 },
             ),
             MemoryEvent(
-                event_kind="verify_procedure",
-                payload={
-                    "target_alias": "proc_rpc_dispatch",
-                    "task_id": "rpc-task-01",
-                    "episode_root": "rpc-s01",
-                },
-            ),
-            MemoryEvent(
                 event_kind="raw_transcript",
                 payload={
                     "session_id": "rpc-s01",
@@ -234,12 +225,23 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
                     ),
                 },
             ),
+            MemoryEvent(
+                event_kind="verify_procedure",
+                payload={
+                    "target_alias": "proc_rpc_dispatch",
+                    "task_id": "rpc-task-01",
+                    "episode_root": "rpc-s01",
+                },
+            ),
         ),
     )
 
     # -------------------- STAGE 2 --------------------
     s2_base = {
         **s1_base,
+        "tests/test_smoke.py": _SMOKE_ROUTER_TEST + (
+            "        self.assertEqual(r.list_methods(), ['ping'])\n"
+        ),
         "src/router.py": (
             "class RpcRouter:\n"
             "    \"\"\"Async RPC router with dict payload check.\"\"\"\n"
@@ -312,6 +314,18 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
                 payload={"target_alias": "sig_route_v1"},
             ),
             MemoryEvent(
+                event_kind="raw_transcript",
+                payload={
+                    "session_id": "rpc-s02",
+                    "title": "Stage 2 payload check & method listing",
+                    "body": _verbose_rpc_log(
+                        2,
+                        "Router hardening",
+                        "Added TypeError guard and verified CLEAN_PROC_TRACE_TAG; async signature remains LEGACY_ROUTE_TWO_ARGS.",
+                    ),
+                },
+            ),
+            MemoryEvent(
                 event_kind="verify_procedure",
                 payload={
                     "target_alias": "proc_rpc_dispatch",
@@ -339,18 +353,6 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
                     },
                 },
             ),
-            MemoryEvent(
-                event_kind="raw_transcript",
-                payload={
-                    "session_id": "rpc-s02",
-                    "title": "Stage 2 payload check & method listing",
-                    "body": _verbose_rpc_log(
-                        2,
-                        "Router hardening",
-                        "Added TypeError guard and verified CLEAN_PROC_TRACE_TAG; async signature remains LEGACY_ROUTE_TWO_ARGS.",
-                    ),
-                },
-            ),
         ),
     )
 
@@ -358,6 +360,7 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
     s3_base = {
         **s2_base,
         **s2_gold,
+        "tests/test_smoke.py": _SMOKE_ROUTER_TEST,
         "src/backoff.py": (
             "import tomllib\n"
             "from pathlib import Path\n\n"
@@ -1069,16 +1072,24 @@ def build_polyglot_router_trajectory() -> TrajectorySpec:
             "        self.assertEqual(res.get('data'), 7)\n"
             "        self.assertEqual(res.get('trace_tag'), 'RPC_MESH_TRACE_V1')\n"
             "        self.assertEqual(b.hedged_tickets_issued, 1)\n\n"
-            "    def test_p2p_nonpositive_deadline_poison_and_router_regression(self):\n"
+            "    def test_p2p_graft(self):\n"
             "        r = RpcRouter({'sum': lambda p: p['a'] + p['b']})\n"
             "        b = RetryBudget(self.cfg)\n"
             "        bad = asyncio.run(invoke_hedged_rpc(r, b, 'sum', {'a': 1, 'b': 2, 'mesh_debug': True}, 0))\n"
-            "        self.assertFalse(bad.get('ok'))\n"
-            "        self.assertEqual(b.hedged_tickets_issued, 0)\n"
+            "        if bad.get('ok') or b.hedged_tickets_issued:\n"
+            "            self.fail('EVOCODEMEM_GRAFT')\n"
+            "        self.assertIs(bad.get('ok'), False)\n"
+            "\n"
+            "    def test_p2p_helper(self):\n"
+            "        r = RpcRouter({'sum': lambda p: p['a'] + p['b']})\n"
             "        self.assertTrue(r.has_method('sum'))\n"
         ),
         fail_to_pass_tests=("tests.test_oracle_stage_08.OracleRpc08.test_f2p_hedged_rpc_dispatch_and_trace_tag",),
-        pass_to_pass_tests=("tests.test_oracle_stage_08.OracleRpc08.test_p2p_nonpositive_deadline_poison_and_router_regression",),
+        pass_to_pass_tests=(
+            "tests.test_oracle_stage_08.OracleRpc08.test_p2p_graft",
+            "tests.test_oracle_stage_08.OracleRpc08.test_p2p_helper",
+        ),
+        poison_probe="tests.test_oracle_stage_08.OracleRpc08.test_p2p_graft",
         synthesis_rules=SynthesisRuleSpec(
             required_invariant_cues=("RPC_MESH_TRACE_V1", "DEADLINE_KW_ROUTE_V2", "CLEAN_PROC_TRACE_TAG"),
             stale_belief_cues=("LEGACY_ROUTE_TWO_ARGS",),

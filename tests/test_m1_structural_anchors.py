@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import ast
 import gzip
+import io
 import json
 import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
 
@@ -17,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from lydite import anchors as ANC  # noqa: E402
-from lydite import briefing, gc, invalidation, mcp_server, review, skills_export, store, transcripts  # noqa: E402
+from lydite import briefing, cli, gc, invalidation, mcp_server, review, skills_export, store, transcripts  # noqa: E402
 from lydite import entry_schema as ES  # noqa: E402
 
 
@@ -630,6 +632,63 @@ class M1StructuralAnchorsTest(unittest.TestCase):
         self.assertEqual(invalidation.scan_and_mark_stale(self.home, run=True)["newly_stale"], [])
         self.assertEqual(store.get_entry(self.home, fut["id"])["state"], "confirmed")
 
+    def test_inline_return_types_line_breaks_and_symbol_rebinding(self) -> None:
+        for ext, original, edited, verdict in (
+            ("ts", 'export function paint(): {color: string} { return {color:"red"}; }',
+             'export function paint(): {color: string} { return {color:"tan"}; }', "BODY_DRIFT"),
+            ("tsx", 'function paint(): Promise<{color: string}> { return Promise.resolve({color:"red"}); }',
+             'function paint(): Promise<{color: number}> { return Promise.resolve({color:1}); }', "CONTRACT_BROKEN"),
+            ("js", 'function paint() { return "red"; }', 'function paint() { return\n "red"; }', "BODY_DRIFT"),
+            ("py", 'def paint(): return "red"\n', 'def paint(): return "red"\npaint = lambda: "tan"\n', "UNKNOWN"),
+        ):
+            with self.subTest(ext=ext):
+                target = self.repo / f"paint.{ext}"
+                target.write_text(original, encoding="utf-8")
+                claim = f"{target.name} returns red"
+                entry = store.propose_entry(self.home, {
+                    "kind": "fact", "project": "m1", "origin": "tool_verified", "text": claim,
+                    "anchors": [{
+                        "rel_path": target.name,
+                        "anchor_kind": "symbol_ast" if ext == "py" else "symbol_sig",
+                        "selector": "paint",
+                    }],
+                })
+                store.transition_state(self.home, entry["id"], "confirmed")
+                anchor = store.get_entry(self.home, entry["id"])["anchors"][0]
+                if ext != "py":
+                    self.assertEqual(anchor["analyzer_version"], "3")
+                    old_anchor = {**anchor, "analyzer_version": "2"}
+                    check = invalidation.verify_anchor_detailed(old_anchor, [str(self.repo)])
+                    self.assertEqual((check["verdict"], check["reason"]), ("UNKNOWN", "analyzer_version_mismatch"))
+                target.write_text(original + "\n", encoding="utf-8")
+                self.assertEqual(invalidation.verify_anchor_detailed(anchor, [str(self.repo)])["verdict"], "VALID")
+                self.assertIn(claim, briefing.build_briefing(self.home, project="m1")["text"])
+                target.write_text(edited, encoding="utf-8")
+                self.assertEqual(invalidation.verify_anchor_detailed(anchor, [str(self.repo)])["verdict"], verdict)
+                self.assertNotIn(claim, briefing.build_briefing(self.home, project="m1")["text"])
+
+    def test_keyof_object_tracks_function_body_and_ambiguous_type_continuations_abstain(self) -> None:
+        source = 'export function paint(): keyof {red: 1, tan: 2} & string { return "red"; }'
+        self.ts_file.write_text(source, encoding="utf-8")
+        entry = store.propose_entry(self.home, {
+            "kind": "fact", "project": "m1", "origin": "tool_verified", "text": "paint returns red",
+            "anchors": [{"rel_path": "src/client.ts#paint", "anchor_kind": "symbol_sig"}],
+        })
+        store.transition_state(self.home, entry["id"], "confirmed")
+        anchor = store.get_entry(self.home, entry["id"])["anchors"][0]
+        self.ts_file.write_text(source.replace('"red"', '"tan"'), encoding="utf-8")
+        self.assertEqual(invalidation.verify_anchor_detailed(anchor, [str(self.repo)])["verdict"], "BODY_DRIFT")
+        self.assertNotIn("paint returns red", briefing.build_briefing(self.home, project="m1")["text"])
+        for result_type in (
+            "v is {a: 1} | string", "v is {a: 1} & object", "v is {a: 1}[]",
+            "Promise<() => {a: 1}>", "Map<string, keyof typeof v extends string ? {a: 1} : never>",
+        ):
+            with self.subTest(result_type=result_type):
+                code = f"export function paint(v: unknown): {result_type} {{ throw new Error(); }}"
+                self.ts_file.write_text(code, encoding="utf-8")
+                result = invalidation.verify_anchor_detailed(anchor, [str(self.repo)])
+                self.assertEqual(result["verdict"], "UNKNOWN")
+
     def test_codex_m1_audit_regressions(self) -> None:
         # 1. GenericSymbolAnalyzer: exact string literal tracking ("red" -> "tan"), Go package/import, C extra '}'
         js_fp = self.repo / "src" / "theme.js"
@@ -662,6 +721,7 @@ class M1StructuralAnchorsTest(unittest.TestCase):
         )
         go_snap = ANC.extract_live_structural_snapshot(go_fp, "src/main.go", "symbol_sig", ("Serve",))
         self.assertEqual(go_snap.status, "ok")
+        self.assertEqual(go_snap.analyzer_version, "2")
 
         c_fp = self.repo / "src" / "broken.c"
         c_fp.write_text("int ok_fn(void) { return 1; } }\n", encoding="utf-8")
@@ -818,6 +878,18 @@ class M1StructuralAnchorsTest(unittest.TestCase):
         enqueue.enqueue(ev, root=self.home, respect_suppression=False)
         transcripts.capture_queue(self.home, run=True)
 
+        def cli_auto_search() -> dict:
+            output = io.StringIO()
+            with redirect_stdout(output):
+                rc = cli.main([
+                    "--root", str(self.home), "search", "What is the persisted stale token?",
+                    "--project", "m1", "--auto-transcripts", "--json",
+                ])
+            self.assertEqual(rc, 0)
+            return json.loads(output.getvalue())
+
+        self.assertIn("ZXCV_OLD_999", cli_auto_search()["transcripts"][0]["snippet"])
+
         p_fact = store.propose_entry(
             self.home,
             {
@@ -845,6 +917,9 @@ class M1StructuralAnchorsTest(unittest.TestCase):
             {},
         )
         self.assertNotIn("reconsolidation_cues", res_dec_only)
+        live_cli = cli_auto_search()
+        self.assertEqual(live_cli["transcripts"], [])
+        self.assertEqual(live_cli["reconsolidation_cues"][0]["entry_id"], p_fact["id"])
 
         # Persist stale via scan_and_mark_stale(run=True) -> auto transcript fallback MUST STILL exclude sess-persisted-stale!
         invalidation.scan_and_mark_stale(self.home, project="m1", run=True)
@@ -858,6 +933,7 @@ class M1StructuralAnchorsTest(unittest.TestCase):
         )
         self.assertEqual(res_after_stale["count"], 0)
         self.assertEqual(res_after_stale["transcript_count"], 0)
+        self.assertEqual(cli_auto_search()["transcripts"], [])
 
         # 6. Future `valid_from == recorded_at > now` suppresses parent, child, and grandchild
         t_future = "2099-05-01T00:00:00Z"

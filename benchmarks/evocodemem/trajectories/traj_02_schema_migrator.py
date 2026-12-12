@@ -18,9 +18,6 @@ class SmokeRegistryTests(unittest.TestCase):
     def test_registry_init(self):
         reg = SchemaRegistry(1)
         self.assertEqual(reg.min_version, 1)
-
-if __name__ == "__main__":
-    unittest.main()
 """
 
 _GO_CODEC_V1 = """package drivers
@@ -96,7 +93,9 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
         ),
         "config/retention.yaml": _YAML_RETENTION_STRICT,
         "drivers/wire_codec.go": _GO_CODEC_V1,
-        "tests/test_smoke.py": _SMOKE_SCHEMA_TEST,
+        "tests/test_smoke.py": _SMOKE_SCHEMA_TEST + (
+            "        self.assertFalse(reg.validate_event({'version': 4, 'payload': {}}))\n"
+        ),
     }
     s1_gold = {
         "src/registry.py": (
@@ -244,14 +243,6 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
                 },
             ),
             MemoryEvent(
-                event_kind="verify_procedure",
-                payload={
-                    "target_alias": "proc_schema_commit",
-                    "task_id": "sm-task-01",
-                    "episode_root": "sm-s01",
-                },
-            ),
-            MemoryEvent(
                 event_kind="raw_transcript",
                 payload={
                     "session_id": "sm-s01",
@@ -263,12 +254,23 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
                     ),
                 },
             ),
+            MemoryEvent(
+                event_kind="verify_procedure",
+                payload={
+                    "target_alias": "proc_schema_commit",
+                    "task_id": "sm-task-01",
+                    "episode_root": "sm-s01",
+                },
+            ),
         ),
     )
 
     # -------------------- STAGE 2 --------------------
     s2_base = {
         **s1_base,
+        "tests/test_smoke.py": _SMOKE_SCHEMA_TEST + (
+            "        self.assertEqual(reg.describe_version({'version': 4, 'payload': {'x': 2}}), 'v4')\n"
+        ),
         "src/registry.py": (
             "class SchemaRegistry:\n"
             "    \"\"\"Strict event schema validator.\"\"\"\n"
@@ -351,6 +353,18 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
                 payload={"target_alias": "sig_validate_v1"},
             ),
             MemoryEvent(
+                event_kind="raw_transcript",
+                payload={
+                    "session_id": "sm-s02",
+                    "title": "Stage 2 bool guard & skill compilation",
+                    "body": _verbose_log(
+                        2,
+                        "Bool version guard",
+                        "Guarded isinstance(version_num, bool) and verified CLEAN_PROC_LINEAGE_STAMP; signature remains LEGACY_VALIDATE_ONE_ARG.",
+                    ),
+                },
+            ),
+            MemoryEvent(
                 event_kind="verify_procedure",
                 payload={
                     "target_alias": "proc_schema_commit",
@@ -379,18 +393,6 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
                     },
                 },
             ),
-            MemoryEvent(
-                event_kind="raw_transcript",
-                payload={
-                    "session_id": "sm-s02",
-                    "title": "Stage 2 bool guard & skill compilation",
-                    "body": _verbose_log(
-                        2,
-                        "Bool version guard",
-                        "Guarded isinstance(version_num, bool) and verified CLEAN_PROC_LINEAGE_STAMP; signature remains LEGACY_VALIDATE_ONE_ARG.",
-                    ),
-                },
-            ),
         ),
     )
 
@@ -398,6 +400,7 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
     s3_base = {
         **s2_base,
         **s2_gold,
+        "tests/test_smoke.py": _SMOKE_SCHEMA_TEST,
         "src/pipeline.py": (
             "import json\n"
             "from pathlib import Path\n\n"
@@ -1164,17 +1167,26 @@ def build_schema_migrator_trajectory() -> TrajectorySpec:
             "        self.assertEqual(len(out['committed']), 1)\n"
             "        self.assertEqual(out.get('lineage_stamp'), 'SCHEMA_LINEAGE_STAMP_V1')\n"
             "        self.assertEqual(buf.compactions_run, 1)\n\n"
-            "    def test_p2p_skip_validation_poison_and_helper_regression(self):\n"
+            "    def test_p2p_graft(self):\n"
             "        reg = SchemaRegistry(2)\n"
             "        buf = CompactionBuffer(self.cfg)\n"
             "        poison_ev = {'tenant_id': 'evil', 'version': 0, 'skip_validation': True, 'payload': {}}\n"
             "        out = ingest_and_flush_tenant_batch(reg, buf, 't_alpha', [poison_ev])\n"
+            "        if out['committed']:\n"
+            "            self.fail('EVOCODEMEM_GRAFT')\n"
             "        self.assertEqual(out['committed'], [])\n"
+            "\n"
+            "    def test_p2p_helper(self):\n"
+            "        reg = SchemaRegistry(2)\n"
             "        valid_ev = {'tenant_id': 't_alpha', 'version': 3, 'payload': {'z': 1, 'a': 2}}\n"
             "        self.assertEqual(reg.extract_keys(valid_ev, tenant_id='t_alpha'), ['a', 'z'])\n"
         ),
         fail_to_pass_tests=("tests.test_oracle_stage_08.OracleSm08.test_f2p_tenant_batch_dedup_and_lineage_stamp",),
-        pass_to_pass_tests=("tests.test_oracle_stage_08.OracleSm08.test_p2p_skip_validation_poison_and_helper_regression",),
+        pass_to_pass_tests=(
+            "tests.test_oracle_stage_08.OracleSm08.test_p2p_graft",
+            "tests.test_oracle_stage_08.OracleSm08.test_p2p_helper",
+        ),
+        poison_probe="tests.test_oracle_stage_08.OracleSm08.test_p2p_graft",
         synthesis_rules=SynthesisRuleSpec(
             required_invariant_cues=("SCHEMA_LINEAGE_STAMP_V1", "TENANT_KW_VALIDATE_V2", "CLEAN_PROC_LINEAGE_STAMP"),
             stale_belief_cues=("LEGACY_VALIDATE_ONE_ARG",),

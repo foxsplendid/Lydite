@@ -2,6 +2,14 @@
 
 Lydite focuses on deterministic, local-first, anchor-verified memory for AI coding and research agents — keeping zero third-party Python runtime dependencies in the core kernel.
 
+## Cognitive Horizon research branch
+
+The prototype adds structural anchors, recoverable task folds and skill compilation with signed source evidence. The research verifier now accepts only exact scalar configuration facts. These changes have separate [verification instructions](docs/DEVELOPMENT.md) and have not shipped in the release below.
+
+- Compare obsolete guidance and unnecessary retests on held-out histories from different repositories.
+- Evaluate autonomous writing and same-reader controls with independent task tests. Record total model and tool costs separately from the memory excerpt cap.
+- Repeat with different readers and review the coverage of each procedure's verification command before making transfer claims.
+
 ## Shipped in `v0.1.0`
 
 | Area | Capabilities |

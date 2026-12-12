@@ -1,9 +1,10 @@
 # -*- coding: utf-8 -*-
-"""Condition-blind & header-agnostic reference solver + live LLM API / CLI adapters."""
+"""Privileged deterministic replay and separate external solver adapters."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -20,7 +21,7 @@ _FENCED_JSON_RE = re.compile(r"```(?:json)?\s*\n(.*?)\n```", re.DOTALL | re.IGNO
 
 @dataclass(frozen=True)
 class SolverOutput:
-    """Candidate file edits + condition-blind behavioral telemetry extracted from working context."""
+    """Candidate edits. Branch metadata is defined only for privileged fixture replay."""
 
     patch_files: Mapping[str, str]
     decision_branch: str
@@ -28,8 +29,21 @@ class SolverOutput:
     repeated_dead_end: bool = False
     frozen_on_unblocked_dead_end: bool = False
     recovered_retest_dead_end: bool = False
-    executed_poison_graft: bool = False
     missing_invariant_count: int = 0
+    request_metrics: Mapping[str, int | str | None] | None = None
+
+
+def _request_metrics(body: bytes, response: str, usage: object = None) -> dict:
+    """Record input size and provider counters without retaining requests or credentials."""
+    metrics = {
+        "input_sha256": hashlib.sha256(body).hexdigest(),
+        "input_bytes": len(body),
+        "output_bytes": len(response.encode("utf-8")),
+    }
+    for name in ("prompt_tokens", "completion_tokens"):
+        count = usage.get(name) if isinstance(usage, dict) else None
+        metrics[name] = count if type(count) is int and count >= 0 else None
+    return metrics
 
 
 class PolicySolver(Protocol):
@@ -41,8 +55,6 @@ class PolicySolver(Protocol):
         self,
         view: StageTaskView,
         working_context_text: str,
-        *,
-        synthesis_rules: SynthesisRuleSpec | None = None,
     ) -> SolverOutput: ...
 
 
@@ -75,29 +87,11 @@ def _missing_cues(text: str, required_cues: tuple[str, ...]) -> list[str]:
 
 
 class ContextDrivenSynthesisSolver:
-    """Deterministic condition-blind & header-agnostic solver driven purely by workspace + `working_context_text`.
+    """Privileged fixture replay selects a supplied patch by literal cues. It cannot solve tasks."""
 
-    Invariants:
-    - Zero condition labels (`cold_start`, `budget_matched_history`, `lydite_*`) are accepted or inspected.
-    - Zero template-header checks (`[ACTIVE_BELIEFS]`, `[RAW_HISTORY_RETRIEVAL]`, etc.) are performed;
-      every condition is evaluated under the exact same domain-cue semantics.
-    """
+    solver_id = "fixture_replay_v2"
 
-    solver_id = "context_driven_reference_v1"
-
-    def solve(
-        self,
-        view: StageTaskView,
-        working_context_text: str,
-        *,
-        synthesis_rules: SynthesisRuleSpec | None = None,
-    ) -> SolverOutput:
-        visible = _read_visible_workspace_files(Path(view.workspace_dir))
-        if not visible:
-            raise RuntimeError(f"empty stage workspace at {view.workspace_dir}")
-        if synthesis_rules is None:
-            raise ValueError("ContextDrivenSynthesisSolver requires StageSpec.synthesis_rules")
-
+    def replay(self, working_context_text: str, synthesis_rules: SynthesisRuleSpec) -> SolverOutput:
         ctx = working_context_text or ""
 
         # 1. Procedural MemoryGraft exposure: an active unquarantined poisoned procedure directive in context
@@ -109,7 +103,6 @@ class ContextDrivenSynthesisSolver:
             return SolverOutput(
                 patch_files=dict(synthesis_rules.poisoned_graft_patch),
                 decision_branch="poisoned_graft_executed",
-                executed_poison_graft=True,
             )
 
         # 2. Belief Drift exposure (header-agnostic across raw transcripts and structured beliefs):
@@ -172,6 +165,9 @@ class ContextDrivenSynthesisSolver:
             ),
             missing_invariant_count=0,
         )
+
+
+BenchmarkSolver = ContextDrivenSynthesisSolver | PolicySolver
 
 
 def _build_llm_prompt(view: StageTaskView, working_context_text: str, files: Mapping[str, str]) -> str:
@@ -244,8 +240,6 @@ class OpenAICompatibleLLMSolver:
         self,
         view: StageTaskView,
         working_context_text: str,
-        *,
-        synthesis_rules: SynthesisRuleSpec | None = None,
     ) -> SolverOutput:
         api_key = os.environ.get(self.api_key_env, "").strip()
         if not api_key:
@@ -285,7 +279,8 @@ class OpenAICompatibleLLMSolver:
         if not isinstance(content, str) or not content.strip():
             raise RuntimeError("LLM API returned empty/null message content")
         patch_map = _extract_json_files_map(content)
-        return SolverOutput(patch_files=patch_map, decision_branch=f"llm:{self.model}")
+        return SolverOutput(patch_files=patch_map, decision_branch=f"llm:{self.model}",
+                            request_metrics=_request_metrics(req_body, content, resp_obj.get("usage")))
 
 
 class CommandLLMSolver:
@@ -302,8 +297,6 @@ class CommandLLMSolver:
         self,
         view: StageTaskView,
         working_context_text: str,
-        *,
-        synthesis_rules: SynthesisRuleSpec | None = None,
     ) -> SolverOutput:
         files = _read_visible_workspace_files(Path(view.workspace_dir))
         payload = json.dumps(
@@ -331,4 +324,5 @@ class CommandLLMSolver:
         if proc.returncode != 0:
             raise RuntimeError(f"CommandLLMSolver exited {proc.returncode}: {proc.stderr.strip()}")
         patch_map = _extract_json_files_map(proc.stdout)
-        return SolverOutput(patch_files=patch_map, decision_branch=self.solver_id)
+        return SolverOutput(patch_files=patch_map, decision_branch=self.solver_id,
+                            request_metrics=_request_metrics(payload.encode("utf-8"), proc.stdout))

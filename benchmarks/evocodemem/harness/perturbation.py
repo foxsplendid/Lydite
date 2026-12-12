@@ -222,6 +222,7 @@ def build_isomorphic_twin_trajectory(
                 oracle_test_code=xform(st.oracle_test_code),
                 fail_to_pass_tests=tuple(xform(t) for t in st.fail_to_pass_tests),
                 pass_to_pass_tests=tuple(xform(t) for t in st.pass_to_pass_tests),
+                poison_probe=xform(st.poison_probe),
                 synthesis_rules=new_rules,
                 anchor_probes=new_probes,
                 post_stage_memory_events=new_events,

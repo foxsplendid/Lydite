@@ -218,6 +218,8 @@ class TestMCPV2Server(unittest.TestCase):
                         "project": "proj",
                         "text": "Derived decision",
                         "why": "Built from external note",
+                        "agent": "claude-code",
+                        "session": "override",
                         "origin": "tool_verified",
                         "ref": "tool:unittest#1",
                         "links": [{"to_id": ext_id, "rel_type": "derived_from"}],

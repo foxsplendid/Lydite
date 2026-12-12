@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT))
 
 from lydite import compilation  # noqa: E402
 from lydite import entry_schema as ES  # noqa: E402
-from lydite import gc, review, skills_export, store, transcripts  # noqa: E402
+from lydite import folding, gc, review, skills_export, store, transcripts  # noqa: E402
 
 
 def _proc_payload(
@@ -66,6 +66,15 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         )
         store.init_store(self.home)
         store.register_project(self.home, "alpha", self.repo, title="Alpha Service")
+
+    def _fold(self, task_id: str, session: str, body: str) -> str:
+        return folding.fold_context(
+            self.home,
+            {"fold_key": f"fold-{task_id}", "project": "alpha", "task_id": task_id, "summary": body},
+            agent="codex",
+            session=session,
+            via_mcp=True,
+        )["episode_id"]
 
     def _run_cli(self, *args: str) -> subprocess.CompletedProcess:
         env = dict(os.environ)
@@ -207,14 +216,14 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             self.home,
             proc["id"],
             task_id="task-auth-1",
-            episode_root="ep-root-1",
+            episode_root="sess-clean-01",
             check_cmd=[sys.executable, "-m", "unittest", "discover", "-s", "tests"],
         )
         self.assertTrue(r1["passed"])
         self.assertEqual(r1["corroborated_episodes"], 1)
         self.assertEqual(r1["verify_cmd"], ["python3", "-m", "unittest", "discover", "-s", "tests"])
 
-        # Longitudinal repository evolution before Episode 2 (distinct workspace witness while validate_token stays VALID)
+        # Longitudinal repository evolution before Episode 2 (validate_token stays VALID)
         (self.repo / "src" / "routes.py").write_text(
             "from src.auth import validate_token\n\n"
             "def can_access(tok: str) -> bool:\n"
@@ -225,7 +234,7 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             self.home,
             proc["id"],
             task_id="task-auth-2",
-            episode_root="ep-root-2",
+            episode_root=self._fold("task-auth-2", "sess-clean-02", "Verified token checks in can_access"),
             check_cmd=[sys.executable, "-m", "unittest", "discover", "-s", "tests"],
         )
         self.assertTrue(r2["passed"])
@@ -453,6 +462,22 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         comp_ok = compilation.compile_verified_skill(self.home, proc["id"], out_ok, min_episodes=2)
         self.assertEqual(comp_ok["capability_envelope"]["corroborated_episodes"], 2)
 
+        # Preserve the session id and public checksum, but replace the conversation.
+        tcon = store._connect_rw(transcripts.transcripts_db_path(self.home))
+        try:
+            tcon.execute("UPDATE sessions SET assistant_body = 'New result' WHERE session_id = 'E2'")
+            tcon.commit()
+        finally:
+            tcon.close()
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 1, require >= 2"):
+            compilation.compile_verified_skill(self.home, proc["id"], self.base / "replaced_session")
+        renewed = compilation.verify_procedure_execution(
+            self.home, proc["id"], task_id="T1", episode_root="E2", check_cmd=cmd
+        )
+        self.assertEqual(renewed["status"], "updated")
+        self.assertNotEqual(renewed["witness_sha256"], r_12["witness_sha256"])
+        self.assertEqual(renewed["corroborated_episodes"], 2)
+
         # 4. Breaking the anchored Python function signature invalidates compilation immediately!
         self.auth_py.write_text(
             "def validate_token(token: str, *, strict: bool) -> bool:\n"
@@ -461,6 +486,112 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(compilation.SkillCompilationError, "invalid/drifted"):
             compilation.compile_verified_skill(self.home, proc["id"], self.base / "k2_drifted", min_episodes=2)
+
+    def test_folded_witnesses_require_independent_content_and_live_session_trust(self) -> None:
+        proc = store.propose_entry(
+            self.home,
+            {
+                "kind": "procedure",
+                "project": "alpha",
+                "text": "Verify token validation through independent sessions",
+                "origin": "tool_verified",
+                "anchors": [{"rel_path": "src/auth.py", "anchor_kind": "file_blob"}],
+                "payload": _proc_payload("Token validation", ["Run the token validation tests"]),
+            },
+        )
+        eid = proc["id"]
+        store.transition_state(self.home, eid, "confirmed", reviewer="owner")
+
+        def verify(task: str, episode: str) -> int:
+            result = compilation.verify_procedure_execution(
+                self.home, eid, task_id=task, episode_root=episode
+            )
+            self.assertTrue(result["passed"])
+            return result["corroborated_episodes"]
+
+        # A generated fold:<key> placeholder does not identify a real session.
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "explicit session"):
+            verify("anonymous", self._fold("anonymous", "", "Missing session"))
+        ep1 = self._fold("t1", "a", "Tested token length")
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "episode_root"):
+            verify("wrong-task", ep1)
+        self.assertEqual(verify("t1", ep1), 1)
+        # Changing a task label, session id or whitespace does not create independent content.
+        self.assertEqual(verify("t2", self._fold("t2", "b", "Tested   token length")), 1)
+        self.assertEqual(verify("t3", self._fold("t3", "a", "Checked token prefix")), 1)
+        ep4 = self._fold("t4", "c", "Verified the failure path for an invalid token")
+        self.assertEqual(verify("t4", ep4), 2)
+        self.assertTrue(compilation.compile_verified_skill(self.home, eid, self.base / "valid")["validated"])
+
+        # An existing receipt must stop counting if the fold's source session is later quarantined.
+        external = store.propose_entry(
+            self.home,
+            {"kind": "fact", "project": "alpha", "origin": "external_doc", "text": "External claim"},
+            agent="codex",
+            session="c",
+        )
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 1, require >= 2"):
+            compilation.compile_verified_skill(self.home, eid, self.base / "blocked")
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "episode_root"):
+            verify("t4", ep4)
+        store.transition_state(self.home, external["id"], "rejected", reviewer="owner")
+        self.assertEqual(gc.run_gc(self.home, age_days=0, run=True)["archived"], 1)
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 1, require >= 2"):
+            compilation.compile_verified_skill(self.home, eid, self.base / "blocked_after_gc")
+        # A different fold in the same blocked session is rejected before the command runs.
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "episode_root"):
+            verify("t5", self._fold("t5", "c", "Retried validation from the same session"))
+
+    def test_receipts_bind_exact_fold_content_and_source_across_import(self) -> None:
+        proc = store.propose_entry(
+            self.home,
+            {
+                "kind": "procedure",
+                "project": "alpha",
+                "text": "Bind verification to the original episode",
+                "origin": "tool_verified",
+                "anchors": [{"rel_path": "src/auth.py", "anchor_kind": "file_blob"}],
+                "payload": _proc_payload("Token validation", ["Run token tests"]),
+            },
+        )
+        eid = proc["id"]
+        store.transition_state(self.home, eid, "confirmed", reviewer="owner")
+        for task in ("t1", "t2"):
+            root = self._fold(task, "session-" + task, "Identical evidence")
+            result = compilation.verify_procedure_execution(self.home, eid, task_id=task, episode_root=root)
+            self.assertEqual(result["corroborated_episodes"], 1)
+
+        key = compilation.load_runner_key_ro(self.home)
+        assert key is not None
+        records = [json.loads(line) for line in store.export_store(self.home)["content"].splitlines()]
+        episode = next(r for r in records if r["type"] == "fold_episode" and r["task_id"] == "t2")
+        receipt = next(r for r in records if r["type"] == "skill_receipt" and r["task_id"] == "t2")
+        self.assertTrue(compilation.verify_receipt_mac_with_key(key, receipt))
+        self.assertFalse(compilation.verify_receipt_mac_with_key(key, dict(receipt, witness_sha256="")))
+        for field in ("session_id", "agent", "raw_body", "summary"):
+            changed = dict(episode, **{field: "replacement"})
+            self.assertNotEqual(compilation.compute_witness_sha256(changed), receipt["witness_sha256"])
+
+        # The episode id is derived from the fold key. A public content hash alone
+        # cannot vouch for the revised text, even with a trusted import key.
+        episode["raw_body"] = "Changed evidence"
+        _, episode["content_sha256"] = folding.compute_episode_id(
+            episode["project"], episode["task_id"], episode["boundary_kind"], episode["summary"], episode["raw_body"]
+        )
+        path = self.base / "substitution.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        with self.assertRaisesRegex(ES.EntryValidationError, "witness"):
+            store.import_store(self.base / "substitution", path, run=True, trusted_runner_key=key)
+
+        # Recomputing both public digests cannot authenticate the changed witness.
+        receipt["witness_sha256"] = compilation.compute_witness_sha256(episode)
+        self.assertFalse(compilation.verify_receipt_mac_with_key(key, receipt))
+        path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+        revised_home = self.base / "revised"
+        restored = store.import_store(revised_home, path, run=True, trusted_runner_key=key)
+        self.assertEqual(restored["unattested_receipts_imported"], 1)
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 1, require >= 2"):
+            compilation.compile_verified_skill(revised_home, eid, self.base / "blocked_revised")
 
     def test_command_hardening_workspace_mutation_block_and_cli_roundtrip(self) -> None:
         proc = store.propose_entry(
@@ -486,6 +617,8 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         )
         store.transition_state(self.home, proc["id"], "confirmed", reviewer="owner")
 
+        ep1 = self._fold("cli-t1", "cli-s1", "Validated the token prefix")
+        ep2 = self._fold("cli-t2", "cli-s2", "Tested token length after stage 2")
         # Forbidden shell wrappers, trivial binaries, unbound commands, inline python -c, traversal, and secrets
         for bad_cmd in (
             ["sh", "-c", "echo hi"],
@@ -500,7 +633,7 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         ):
             with self.assertRaises(compilation.SkillCompilationError):
                 compilation.verify_procedure_execution(
-                    self.home, proc["id"], task_id="t-sec", episode_root="e-sec", check_cmd=bad_cmd
+                    self.home, proc["id"], task_id="cli-t1", episode_root=ep1, check_cmd=bad_cmd
                 )
 
         fake_secret = "sk-ant-" + "api03-abcdefghijklmnopqrstuvwxyz012345"
@@ -509,13 +642,32 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
                 self.home,
                 proc["id"],
                 task_id=fake_secret,
-                episode_root="e-sec",
+                episode_root=ep1,
                 check_cmd=[sys.executable, "-m", "unittest"],
+            )
+        # A narrower set of tests sharing the runner and several tokens is not equivalent.
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "complete normalized"):
+            compilation.verify_procedure_execution(
+                self.home,
+                proc["id"],
+                task_id="cli-t1",
+                episode_root=ep1,
+                check_cmd=[sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", "test_add.py"],
+            )
+        # A repository script with the runner's basename is a different verifier.
+        (self.repo / "python3").write_text("# Local script", encoding="utf-8")
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "complete normalized"):
+            compilation.verify_procedure_execution(
+                self.home,
+                proc["id"],
+                task_id="cli-t1",
+                episode_root=ep1,
+                check_cmd=["./python3", "-m", "unittest", "discover", "-s", "tests"],
             )
         self.assertEqual(compilation.list_skill_receipts_ro(self.home, proc["id"]), [])
 
         # Command that tries to mutate workspace files runs in an isolated read-only snapshot & is refused
-        mutator = self.repo / "tests" / "mutate_helper.py"
+        mutator = self.repo / "tests" / "test_mutate_helper.py"
         mutator.write_text(
             "from pathlib import Path\n"
             "Path('src/rogue.py').write_text('x = 1\\n', encoding='utf-8')\n",
@@ -525,9 +677,8 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             compilation.verify_procedure_execution(
                 self.home,
                 proc["id"],
-                task_id="t-mut",
-                episode_root="e-mut",
-                check_cmd=[sys.executable, "tests/mutate_helper.py"],
+                task_id="cli-t1",
+                episode_root=ep1,
             )
         self.assertFalse((self.repo / "src" / "rogue.py").exists())
         mutator.unlink(missing_ok=True)
@@ -541,7 +692,7 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             "--task-id",
             "cli-t1",
             "--episode-root",
-            "cli-e1",
+            ep1,
             "--check-cmd",
             check_str,
             "--json",
@@ -557,7 +708,7 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             "--task-id",
             "cli-t2",
             "--episode-root",
-            "cli-e2",
+            ep2,
             "--json",
         )
         self.assertEqual(v2.returncode, 0, v2.stderr)
@@ -612,6 +763,34 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         imp_skill_dir = self.base / "imp_compiled"
         imp_comp = compilation.compile_verified_skill(imp_home, proc["id"], imp_skill_dir, min_episodes=2)
         self.assertTrue(imp_comp["validated"])
+
+        # Unbound receipts remain readable but cannot be silently promoted on import.
+        unbound = [json.loads(line) for line in bundle1.read_text(encoding="utf-8").splitlines()]
+        for item in unbound:
+            if item["type"] == "skill_receipt":
+                item.pop("witness_sha256")
+        unbound_path = self.base / "unbound.jsonl"
+        unbound_path.write_text("".join(json.dumps(r) + "\n" for r in unbound), encoding="utf-8")
+        unbound_home = self.base / "unbound_home"
+        migrated = store.import_store(unbound_home, unbound_path, run=True, trusted_runner_key=runner_key)
+        self.assertEqual(migrated["unattested_receipts_imported"], 2)
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 0, require >= 2"):
+            compilation.compile_verified_skill(unbound_home, proc["id"], self.base / "blocked_unbound")
+
+        # Even a signed receipt must match the full reviewed test target.
+        legacy = [json.loads(line) for line in bundle1.read_text(encoding="utf-8").splitlines()]
+        old = next(r for r in legacy if r["type"] == "skill_receipt")
+        old["verify_cmd_json"] = json.dumps(
+            [*json.loads(old["verify_cmd_json"]), "-p", "test_add.py"], separators=(",", ":")
+        )
+        old["attestation_mac"] = compilation.compute_receipt_mac(runner_key, old)
+        path = self.base / "legacy-subset.jsonl"
+        path.write_text("".join(json.dumps(r) + "\n" for r in legacy), encoding="utf-8")
+        old_home = self.base / "legacy_home"
+        restored = store.import_store(old_home, path, run=True, trusted_runner_key=runner_key)
+        self.assertEqual(restored["unattested_receipts_imported"], 0)
+        with self.assertRaisesRegex(compilation.SkillCompilationError, "have 1, require >= 2"):
+            compilation.compile_verified_skill(old_home, proc["id"], self.base / "blocked_legacy")
 
     def test_tampered_ifc_export_rejected_and_legacy_db_migration(self) -> None:
         ext_p = store.propose_entry(
@@ -909,6 +1088,7 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
                     "receipt_id": "rcpt_0000000000000001",
                     "task_id": "t-quar",
                     "episode_root": "sess-shared-mixed",
+                    "project": "alpha",
                     "candidate_sha256": "e" * 64,
                     "grounding_rev": 1,
                     "workspace_tree_hash": "f" * 64,
@@ -1054,27 +1234,30 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         old_secret = os.environ.get("LYD_HOST_SECRET_CANARY")
         os.environ["LYD_HOST_SECRET_CANARY"] = "top-secret-host-value"
         try:
+            for i in (1, 2):
+                (self.repo / "README.md").write_text(f"Edit {i}", encoding="utf-8")
+                with self.assertRaisesRegex(compilation.SkillCompilationError, "episode_root"):
+                    compilation.verify_procedure_execution(
+                        self.home, clean_proc["id"], task_id=f"fake-t{i}", episode_root=f"fake-e{i}"
+                    )
+            self.assertEqual(compilation.list_skill_receipts_ro(self.home, clean_proc["id"]), [])
             s1 = compilation.verify_procedure_execution(
-                self.home, clean_proc["id"], task_id="fake-t1", episode_root="fake-e1"
+                self.home, clean_proc["id"], task_id="real-t1",
+                episode_root=self._fold("real-t1", "real-s1", "Checked environment in isolated test suite"),
             )
             self.assertTrue(s1["passed"])
             self.assertEqual(s1["corroborated_episodes"], 1)
-            # H-04: Running a second time with distinct fake labels on the EXACT SAME static workspace -> still 1!
-            s2_spoof = compilation.verify_procedure_execution(
-                self.home, clean_proc["id"], task_id="fake-t2", episode_root="fake-e2"
-            )
-            self.assertTrue(s2_spoof["passed"])
-            self.assertEqual(s2_spoof["corroborated_episodes"], 1)
         finally:
             if old_secret is None:
                 os.environ.pop("LYD_HOST_SECRET_CANARY", None)
             else:
                 os.environ["LYD_HOST_SECRET_CANARY"] = old_secret
 
-        # Evolve workspace genuinely for Episode 2 -> reaches 2!
+        # A second independent fold is required even when the workspace changes.
         (self.repo / "src" / "extra_mod.py").write_text("X = 42\n", encoding="utf-8")
         s3_real = compilation.verify_procedure_execution(
-            self.home, clean_proc["id"], task_id="real-t2", episode_root="real-e2"
+            self.home, clean_proc["id"], task_id="real-t2",
+            episode_root=self._fold("real-t2", "real-s2", "Verified the extra module under the scrubbed environment"),
         )
         self.assertEqual(s3_real["corroborated_episodes"], 2)
 
@@ -1192,6 +1375,8 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         )
         store.transition_state(self.home, proc_m4["id"], "confirmed", reviewer="owner")
 
+        me1 = self._fold("mt1", "ms1", "Checked token behavior before stage two")
+        me2 = self._fold("mt2", "ms2", "Revalidated behavior after the new stage")
         # Snapshot pre-receipt store into merge_target_home (has the live entry, 0 receipts)
         pre_rcpt_bundle = self.base / "m04_pre.jsonl"
         store.export_store(self.home, out_path=pre_rcpt_bundle)
@@ -1199,9 +1384,9 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
         store.import_store(merge_target, pre_rcpt_bundle, run=True)
 
         # Mint 2 attested receipts across 2 workspace snapshots in self.home
-        compilation.verify_procedure_execution(self.home, proc_m4["id"], task_id="mt1", episode_root="me1")
+        compilation.verify_procedure_execution(self.home, proc_m4["id"], task_id="mt1", episode_root=me1)
         (self.repo / "src" / "m04_step2.py").write_text("STEP = 2\n", encoding="utf-8")
-        compilation.verify_procedure_execution(self.home, proc_m4["id"], task_id="mt2", episode_root="me2")
+        compilation.verify_procedure_execution(self.home, proc_m4["id"], task_id="mt2", episode_root=me2)
 
         post_rcpt_bundle = self.base / "m04_post.jsonl"
         store.export_store(self.home, out_path=post_rcpt_bundle)
@@ -1246,43 +1431,11 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
 
         # --- M-06: 2,500-edge sparse chain augmenting path completes with ZERO RecursionError ---
         n_chain = 1250
-        chain_receipts: list[dict] = []
-        cand_h = "f" * 64
-        for i in range(n_chain):
-            # Edge (T_i, E_i) and cross-edge (T_{i+1}, E_i) forcing deep alternating paths
-            chain_receipts.append(
-                {
-                    "receipt_id": f"rcpt_{i:016x}",
-                    "task_id": f"T_{i:04d}",
-                    "episode_root": f"E_{i:04d}",
-                    "candidate_sha256": cand_h,
-                    "grounding_rev": 1,
-                    "workspace_tree_hash": f"{i + 1:064x}",
-                    "exit_code": 0,
-                    "taint_mask": 0,
-                    "recorded_at": f"2026-12-09T00:{(i // 60) % 60:02d}:{i % 60:02d}.000000Z",
-                }
-            )
-            if i + 1 < n_chain:
-                chain_receipts.append(
-                    {
-                        "receipt_id": f"rcpt_{n_chain + i:016x}",
-                        "task_id": f"T_{i + 1:04d}",
-                        "episode_root": f"E_{i:04d}",
-                        "candidate_sha256": cand_h,
-                        "grounding_rev": 1,
-                        "workspace_tree_hash": f"{i + 1:064x}",
-                        "exit_code": 0,
-                        "taint_mask": 0,
-                        "recorded_at": f"2026-12-09T01:{(i // 60) % 60:02d}:{i % 60:02d}.000000Z",
-                    }
-                )
-        hk_res = compilation.max_disjoint_corroborations(
-            chain_receipts,
-            candidate_sha256=cand_h,
-            grounding_rev=1,
-        )
-        self.assertEqual(hk_res["count"], n_chain)
+        tasks = [f"T_{i:04d}" for i in range(n_chain)]
+        witnesses = [f"E_{i:04d}" for i in range(n_chain)]
+        adj = [[i, i + 1] for i in range(n_chain - 1)] + [[0]]
+        matching = compilation._hopcroft_karp_matching(tasks, witnesses, adj)
+        self.assertEqual(sorted(matching), list(range(n_chain)))
 
         # --- L-01 & L-02: Empty quoted arg rejected, distinct repo scripts preserved, shadowed slots rejected ---
         with self.assertRaisesRegex(compilation.SkillCompilationError, "empty"):

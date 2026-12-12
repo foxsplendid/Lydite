@@ -309,6 +309,7 @@ def _cmd_show(args: argparse.Namespace, root: Path) -> int:
 
 
 def _cmd_search(args: argparse.Namespace, root: Path) -> int:
+    recon: dict = {}
     ev_opt: bool | str = (
         True
         if args.with_evidence
@@ -330,6 +331,7 @@ def _cmd_search(args: argparse.Namespace, root: Path) -> int:
         event_after=args.after,
         event_before=args.before,
         sort_by=args.sort,
+        recon_out=recon if args.auto_transcripts else None,
     )
     conf: dict | None = None
     tx_hits: list[dict] = []
@@ -343,11 +345,15 @@ def _cmd_search(args: argparse.Namespace, root: Path) -> int:
                 limit=min(max(1, args.limit), 5),
                 trusted_only=True,
             )
+            suppressed = recon.get("suppressed_sessions", set())
+            tx_hits = [hit for hit in tx_hits if hit.get("session_id") not in suppressed]
     if args.json:
         payload: dict = {"count": len(results), "results": results}
         if args.auto_transcripts:
             payload["retrieval_confidence"] = conf
             payload["transcripts"] = tx_hits
+            if recon.get("cues"):
+                payload["reconsolidation_cues"] = recon["cues"]
         _print_json(payload)
         return 0
     if not results and not tx_hits:
@@ -827,6 +833,7 @@ _HELP_EPILOG = """Command groups:
     search          Hybrid lexical/vector search with filters, temporal bounds, and --as-of
     show            Inspect full provenance, sources, links, anchors, and counters
     brief           Emit lock-free confirmed-only Tier 1 session briefing
+    fold            Checkpoint work, resume a task, inspect failures, or close a task
 
   Capture & web chat import:
     import-chat     Import Lydite Capture (.zip) or ChatGPT/Claude (.json) into transcripts.db
@@ -986,7 +993,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument(
         "--auto-verify",
         action="store_true",
-        help="Preview or run deterministic whitelist verifier pre-review for anchored tool_verified drafts",
+        help="Verify exact tool_verified config_key facts (path#key = number, boolean or null)",
     )
     p_rev.add_argument("--run", action="store_true", help="Apply promotions for --auto-verify (dry-run by default)")
     p_rev.add_argument(
@@ -1040,11 +1047,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_ver_skill.add_argument("id", help="Confirmed procedure entry ID (e.g. e_0123456789ab)")
     p_ver_skill.add_argument("--task-id", required=True, help="Independent task identifier")
-    p_ver_skill.add_argument("--episode-root", required=True, help="Independent episode/run root identifier")
+    p_ver_skill.add_argument("--episode-root", required=True, help="Same-project captured session ID or task fold episode ID")
     p_ver_skill.add_argument(
         "--check-cmd",
         default=None,
-        help="Verification command executed with shell=False (defaults to procedure payload.verification)",
+        help="Must match the complete normalized command in procedure payload.verification (used by default)",
     )
     p_ver_skill.add_argument("--timeout", type=int, default=60, help="Command timeout in seconds (1..600, default 60)")
     p_ver_skill.add_argument("--json", action="store_true", help="Emit JSON output")
@@ -1161,7 +1168,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_fold_cp = fold_sub.add_parser(
         "checkpoint",
         parents=[root_parent],
-        help="Atomically fold a JSON episode payload ('-' for stdin) into transcripts.db + entries.db",
+        help="Checkpoint a JSON episode ('-' for stdin) with retry recovery across transcripts.db and entries.db",
     )
     p_fold_cp.add_argument("file", help="Path to fold payload JSON file or '-' for stdin")
     p_fold_cp.add_argument("--agent", default="cli", help="Source agent identifier")

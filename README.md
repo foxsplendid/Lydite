@@ -25,7 +25,11 @@
 
 **Lydite** (*Lydian stone*, the siliceous black touchstone goldsmiths rub metal against to separate pure gold from counterfeits) is a local-first memory verification kernel and MCP server for AI coding agents (**Claude Code**, **Codex CLI**, **Antigravity**, **Cursor**, and any MCP-compatible host).
 
-Most agent memory layers silently summarize sessions into flat Markdown or vector stores—allowing unvetted external snippets to masquerade as user rules (**memory laundering**) and serving obsolete facts long after code is refactored (**silent code drift**). Lydite solves both with epistemic origin clamping, SHA-1 repository file anchors, and lock-free SQLite WAL recall—with **zero third-party Python dependencies**.
+## Research checkout
+
+From the repository root, use `python -m lydite --help` to run this source tree. The global `lyd` executable may still run the published 0.1.0 kernel. Both can report the same version. Use a separate `LYDITE_HOME` for experiments.
+
+The [user guide](docs/USER_GUIDE.md) covers structural anchors, resumable folds and attested skills. See [verification](docs/DEVELOPMENT.md) for the real-history pilot and [EvoCodeMem](benchmarks/evocodemem/README.md) for synthetic replay. The figure below combines historical development and holdout judgments across systems with an older offline replay. It predates these research changes.
 
 <p align="center">
   <picture>
@@ -121,14 +125,14 @@ Pair with [`skills/lydite-memory/SKILL.md`](skills/lydite-memory/SKILL.md) so th
 | Pillar | What Lydite Enforces |
 | --- | --- |
 | **1. Epistemic Origin Clamping** | Separates **6 memory kinds** (`state`, `decision`, `fact`, `preference`, `todo`, `procedure`) across **4 origins** (`user_stated` > `tool_verified` > `agent_inferred` > `external_doc`). MCP callers can never forge `user_stated` or self-confirm entries; `derived_from` children clamp automatically to their weakest parent origin. |
-| **2. Touchstone Promotion & Tombstones** | Secrets/PII are redacted *before* canonical ID hashing. Pending drafts promote via single-keypress **`lyd review -i`** (`y` / `n` / `v`) or deterministic 4-gate **`lyd review --auto-verify`** (requiring verified `file_blob` anchors and zero slot conflicts). Rejected claims leave permanent tombstones that block re-proposal. |
+| **2. Promotion and tombstones** | Sensitive patterns are redacted before hashing. Review drafts with `lyd review -i`. Automated approval is limited to exact scalar configuration facts. Rejected IDs remain blocked. |
 | **3. Tri-Axis Grounded Invalidation** | Every entry tracks bi-temporal windows (`valid_from`, `valid_until`, `event_time`, `--as-of`), LF-normalized repository `file_blob` / `path_exists` SHA-1 anchors, AGM explicit `retracts` links, and cycle-safe `depends_on` cascades. When source files change, stale claims stop injecting immediately. |
-| **4. Two-Tier Recall & Skills Bridge** | Startup stays lean (`<= 6 KB` confirmed briefing), while deep queries run over 5-column FTS5 `trigram` + BM25 + optional HTTP vector RRF, 1-hop graph/tag expansion, intent-routed bounded evidence, and `lyd export-skill` (`procedure` → portable `SKILL.md`). |
+| **4. Two-Tier Recall & Skills Bridge** | Startup stays lean (up to 6,000 characters in the briefing), while deep queries run over 5-column FTS5 `trigram` + BM25 + optional HTTP vector RRF, 1-hop graph/tag expansion, intent-routed bounded evidence, and `lyd export-skill` (`procedure` → portable `SKILL.md`). |
 
 ## Daily 3-Step Workflow
 
 1. **Code normally in your agent** — Confirmed context loads at startup; agents search history and propose anchored `draft` entries over MCP as you solve bugs or lock in architecture decisions.
-2. **Triage in 10 seconds (`lyd review -i`)** — Press `y` to confirm, `n` to reject (tombstone), or `v` to revalidate updated code anchors—or run `lyd review --project <id> --auto-verify --run` in CI/local checks.
+2. **Review drafts** — Use `lyd review -i` to confirm, reject or revalidate. Preview eligible configuration facts with `lyd review --project <id> --auto-verify`.
 3. **Keep anchors fresh (`lyd maintain`)** — Drains queued transcripts into redacted `transcripts.db`, marks refactored code anchors `stale`, and syncs optional local embeddings.
 
 ## Browser Companion: Lydite Capture (`browser-capture/`)
@@ -153,7 +157,9 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | | `lyd doctor [--ping]` | Check SQLite FTS5 `trigram`, project mapping, host wiring, and live embedding endpoint. |
 | | `lyd config embed` | Save or clear optional HTTP embedding provider (`Ollama /api/embed` or OpenAI `/v1/embeddings`). |
 | **Daily Loop** | `lyd status` | Read-only counts by state, queue depth, captured sessions, and database size. |
-| | `lyd review [-i \| --auto-verify]` | Single-key interactive triage, snapshot batch actions (`--confirm`/`--reject`/`--revalidate`/`--edit`), or 4-gate verifier. |
+| | `lyd review [-i \| --auto-verify]` | Single-key interactive triage, snapshot batch actions (`--confirm`/`--reject`/`--revalidate`/`--edit`), or exact configuration verification. |
+| | `lyd fold checkpoint` / `lyd fold frame` | Save progress and inspect failures that may warrant another attempt. |
+| | `lyd verify-skill` / `lyd compile-skill` | Verify a declared command against a specific episode and compile corroborated procedures. |
 | | `lyd maintain` | Drain `SessionEnd` queue, run tri-axis invalidation scan, detect duplicates/failing procedures, sync vectors. |
 | **Search & Recall** | `lyd search "<query>"` | Hybrid lexical/vector + 1-hop search with `--kind`, `--state`, `--after`, `--before`, `--as-of`, `--auto-evidence`. |
 | | `lyd show <id>` | Inspect full lineage, `[contested]` challengers, sources, links, file anchors, and outcome counters. |
@@ -161,7 +167,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **Capture & Exit** | `lyd import-chat <file>` | Redact and import `Lydite Capture` `.zip` or `.json`/`.jsonl` chats into `transcripts.db`. |
 | | `lyd export-skill <id> --out <dir>` | Export a verified confirmed `procedure` into a leak-checked `SKILL.md`. |
 | | `lyd render-note <project>` | Render a lock-free confirmed-only Markdown progress note. |
-| | `lyd export` / `lyd import` | Deterministic lossless JSONL backup and restore (never resurrects `rejected` tombstones). |
+| | `lyd export` / `lyd import` | Transfer structured records, folds and session restrictions. Captured session bodies and the runner key stay local. |
 | | `lyd gc [--run]` | Cold-archive aged non-active entries to `.jsonl.gz` and prune unreferenced transcripts safely. |
 
 </details>
@@ -178,6 +184,8 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `get_entry` — Full provenance, anchors, links, and bounded source excerpts for one entry ID.
 - `propose_entries` — Propose `draft` entries or AGM `retract` actions (enforces redaction, origin clamping, and anchor hashing).
 - `record_outcome` — Log `used` / `helped` / `failed` execution feedback on confirmed procedures.
+- `fold_context` — Save a checkpoint, episode, draft proposals and grounded failed attempts.
+- `get_continuation_frame` — Return bounded handoff text and separate structured diagnostics.
 
 **Run the local verification & ablation suite**:
 
@@ -185,6 +193,8 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 python -m unittest discover -s tests -v
 python eval/continuity_eval.py
 python eval/ablation_runner.py --include-m4-plus
+python eval/history_transfer.py diagnose
+(cd benchmarks/evocodemem && python -B -m unittest discover -s tests -v)
 python -B browser-capture/tests/test_extension.py
 python tools/check_public_tree.py
 ```

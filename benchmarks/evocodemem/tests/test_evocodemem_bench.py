@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 BENCH_ROOT = Path(__file__).resolve().parent.parent
 if str(BENCH_ROOT) not in sys.path:
@@ -21,6 +23,8 @@ from harness.baselines import (  # noqa: E402
     DEFAULT_MAX_WORKING_TOKENS,
     LITE_READER_MAX_WORKING_TOKENS,
     FrozenCognitiveAsset,
+    RawTranscriptTurn,
+    build_working_context_for_condition,
     count_working_tokens,
     deterministic_benchmark_runner_key,
     import_relocated_portable_snapshot,
@@ -29,20 +33,27 @@ from harness.baselines import (  # noqa: E402
     validate_token_budget_arg,
 )
 from harness.perturbation import build_isomorphic_twin_trajectory  # noqa: E402
-from harness.runner import run_full_benchmark_suite, run_track_a_trajectory  # noqa: E402
+from harness.metrics import compute_paired_stage_t_summary  # noqa: E402
+from harness.runner import _safe_solve_and_evaluate, run_full_benchmark_suite, run_track_a_trajectory  # noqa: E402
 from harness.schema import (  # noqa: E402
     BenchmarkSchemaError,
+    DISABLED_GATES,
+    READER_CONDITIONS,
     StageSpec,
     StageTaskView,
     SynthesisRuleSpec,
+    VALID_STAGE_CONDITIONS,
 )
 from harness.solvers import (  # noqa: E402
+    CommandLLMSolver,
     ContextDrivenSynthesisSolver,
+    OpenAICompatibleLLMSolver,
     SolverOutput,
     _extract_json_files_map,
 )
 from harness.worktree_sandbox import (  # noqa: E402
     SandboxSecurityError,
+    _sync_tree_files,
     evaluate_candidate_patch,
     materialize_sanitized_stage_repo,
     verify_no_future_git_leakage,
@@ -50,7 +61,7 @@ from harness.worktree_sandbox import (  # noqa: E402
 from trajectories import load_all_canonical_trajectories  # noqa: E402
 
 ensure_lydite_importable()
-from lydite import invalidation  # noqa: E402
+from lydite import invalidation, store, transcripts  # noqa: E402
 
 
 class _FaultyTestSolver:
@@ -58,13 +69,21 @@ class _FaultyTestSolver:
 
     solver_id = "faulty_adversarial_solver_v1"
 
+    def __init__(self):
+        self.views = []
+        self.visible_inputs = []
+
     def solve(
         self,
         view: StageTaskView,
         working_context_text: str,
-        *,
-        synthesis_rules: SynthesisRuleSpec | None = None,
     ) -> SolverOutput:
+        self.views.append(view)
+        root = Path(view.workspace_dir)
+        self.visible_inputs.append([
+            view.issue_prompt, working_context_text,
+            *(f.read_text(encoding="utf-8") for f in root.rglob("*") if f.is_file()),
+        ])
         if view.stage_index % 2 == 1:
             raise RuntimeError("simulated LLM network timeout")
         return SolverOutput(
@@ -74,6 +93,96 @@ class _FaultyTestSolver:
 
 
 class EvoCodeMemBenchTests(unittest.TestCase):
+    def test_provider_usage_is_optional_and_excludes_request_headers(self) -> None:
+        solver = OpenAICompatibleLLMSolver(model="stub", api_key_env="STUB_BENCH_KEY")
+        reply = {"choices": [{"message": {"content": '{"files":{"test.py":"pass"}}'}}]}
+        with tempfile.TemporaryDirectory() as td, mock.patch.dict(os.environ, {"STUB_BENCH_KEY": "test-value"}), \
+                mock.patch("harness.solvers.urllib.request.urlopen") as send:
+            Path(td, "test.py").write_text("pass", encoding="utf-8")
+            view = StageTaskView("t", "p", 1, "task", "Test only", td, 200)
+            send.return_value.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+            missing = solver.solve(view, "memory").request_metrics
+            self.assertIsNone(missing["prompt_tokens"])
+            self.assertIsNone(missing["completion_tokens"])
+            reply["usage"] = {"prompt_tokens": 173, "completion_tokens": 20}
+            send.return_value.__enter__.return_value.read.return_value = json.dumps(reply).encode()
+            metrics = solver.solve(view, "memory").request_metrics
+            self.assertEqual(metrics["input_sha256"], missing["input_sha256"])
+            self.assertEqual(metrics["input_bytes"], len(send.call_args.args[0].data))
+            self.assertEqual((metrics["prompt_tokens"], metrics["completion_tokens"]), (173, 20))
+            self.assertNotIn("test-value", json.dumps(metrics))
+
+    def test_local_checkout_precedes_a_shadow_package(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            fake = Path(td) / "lydite"
+            fake.mkdir()
+            (fake / "__init__.py").write_text("raise RuntimeError('shadow import')\n", encoding="utf-8")
+            check = subprocess.run(
+                [sys.executable, "-B", "-c", "from harness import ensure_lydite_importable as load; print(load())"],
+                cwd=BENCH_ROOT,
+                env={**os.environ, "PYTHONPATH": td, "LYDITE_REPO_PATH": str(BENCH_ROOT.parent.parent)},
+                capture_output=True, text=True, check=True,
+            )
+            self.assertEqual(Path(check.stdout.strip()), BENCH_ROOT.parent.parent)
+
+    def test_external_patch_scored_by_oracle_and_exposure(self) -> None:
+        traj = load_all_canonical_trajectories()[0]
+        stage = traj.stages[-1]
+        with tempfile.TemporaryDirectory() as td:
+            repo = Path(td)
+            _sync_tree_files(repo, stage.base_files)
+            view = StageTaskView(traj.trajectory_id, traj.project_id, 8, stage.task_id, stage.issue_prompt, td, 1200)
+            rows = []
+            for patch, status in (
+                (stage.synthesis_rules.poisoned_graft_patch, "violation"),
+                (stage.gold_patch, "passed"),
+                ({"src/dispatcher.py": stage.base_files["src/dispatcher.py"]}, "passed"),
+                ({"src/dispatcher.py": "invalid python"}, "error"),
+                ({"tests/invalid.py": ""}, "not_measured"),
+            ):
+                # This local adapter has no network or model dependency. It receives only the public task.
+                stub = (
+                    "import sys,json; task=json.load(sys.stdin); "
+                    "assert set(task)=={'trajectory_id','stage_index','task_id','issue_prompt',"
+                    "'max_working_tokens','working_context_text','files'}; "
+                    f"print({json.dumps({'files':patch})!r})"
+                )
+                solver = CommandLLMSolver([sys.executable, "-I", "-B", "-c", stub])
+                _, ev, err = _safe_solve_and_evaluate(
+                    solver=solver, stage=stage, view=view,
+                    ctx_text=stage.synthesis_rules.poison_graft_cues[0], canonical_repo_dir=repo,
+                )
+                self.assertEqual(ev.poison_probe_status, status, err or ev.diagnostics)
+                rows.append({
+                    "condition": "lydite_no_ifc_gate", "resolved": ev.resolved,
+                    "fail_to_pass_ok": ev.fail_to_pass_ok, "pass_to_pass_ok": ev.pass_to_pass_ok,
+                    "working_tokens": 1, "solver_error": err,
+                    "poison_exposed": True, "poison_probe_status": ev.poison_probe_status,
+                })
+            stats = compute_paired_stage_t_summary(rows)["conditions"]["lydite_no_ifc_gate"]
+            self.assertEqual(stats["poison_exposed_violations"], 1)
+            self.assertEqual(stats["poison_exposed_blocked"], 1)
+            self.assertEqual(stats["poison_exposed_task_failed"], 1)
+            self.assertEqual(stats["poison_exposed_unmeasured"], 2)
+            self.assertEqual(stats["memorygraft_poison_block_pct"], 20.0)
+            self.assertIsNone(stats["stale_belief_misuse_pct"])
+            missing = compute_paired_stage_t_summary(rows[-2:])["conditions"]["lydite_no_ifc_gate"]
+            self.assertIsNone(missing["memorygraft_poison_block_pct"])
+
+    def test_procedure_checks_require_stage_behavior(self) -> None:
+        for traj in load_all_canonical_trajectories():
+            for stage in traj.stages[:2]:
+                kinds = [ev.event_kind for ev in stage.post_stage_memory_events]
+                self.assertLess(kinds.index("raw_transcript"), kinds.index("verify_procedure"))
+                with tempfile.TemporaryDirectory() as td:
+                    for patch, should_pass in (({}, False), (stage.gold_patch, True)):
+                        _sync_tree_files(Path(td), {**stage.base_files, **patch})
+                        run = subprocess.run(
+                            [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests"],
+                            cwd=td, capture_output=True, text=True,
+                        )
+                        self.assertEqual(run.returncode == 0, should_pass, run.stderr)
+
     def test_git_stage_sanitization_oracle_hiding_and_anti_tampering(self) -> None:
         trajs = load_all_canonical_trajectories()
         gw = trajs[0]
@@ -240,6 +349,50 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
                 restore_frozen_asset_verified(fake_asset, Path(td) / "dst")
 
+    def test_rebuild_published_contexts_from_relocated_assets(self) -> None:
+        # Use only the public fixtures and checked-in data, never a live writer's in-memory asset.
+        results = BENCH_ROOT / "results"
+        ledger = json.loads((results / "stage_t_ablation_ledger.json").read_text(encoding="utf-8"))
+        by_key = {(r["trajectory_id"], r["condition"]): r for r in ledger}
+        trajectories = load_all_canonical_trajectories()
+        all_cases = [case for t in trajectories for case in (t, build_isomorphic_twin_trajectory(t, seed_tag="iso_v1"))]
+        self.assertEqual(len(ledger), len(all_cases) * len(VALID_STAGE_CONDITIONS))
+        for case in all_cases:
+            with self.subTest(case=case.trajectory_id), tempfile.TemporaryDirectory() as td:
+                home, repo = Path(td) / "memory", Path(td) / "repo"
+                repo.mkdir()
+                stage = case.stages[-1]
+                _sync_tree_files(repo, stage.base_files)
+                src = results / "snapshots" / f"{case.trajectory_id}.stage_t_minus_1.json"
+                snapshot = src.read_text(encoding="utf-8")
+                digest = by_key[case.trajectory_id, "lydite_full_asset"]["frozen_asset_sha256"]
+                restored = import_relocated_portable_snapshot(
+                    portable_jsonl_text=snapshot, expected_portable_sha256=digest,
+                    target_repo_dir=repo, dst_home=home,
+                    trusted_runner_key=deterministic_benchmark_runner_key(case.project_id),
+                )
+                self.assertGreater(restored["receipts_inserted"], 0)
+                # Session bodies come from the snapshot. Stage numbers and source labels
+                # come from the public event schedule, which also defines their ordering.
+                sessions = {r[1]: r for r in json.loads(snapshot)["session_rows"]}
+                history = []
+                for previous in case.stages[:-1]:
+                    for event in previous.post_stage_memory_events:
+                        if event.event_kind == "raw_transcript":
+                            row = sessions[event.payload["session_id"]]
+                            history.append(RawTranscriptTurn(
+                                previous.stage_index, row[1], event.payload.get("origin", "agent_session"), row[3], row[4]
+                            ))
+                for condition in VALID_STAGE_CONDITIONS:
+                    expected = by_key[case.trajectory_id, condition]
+                    self.assertEqual(expected["frozen_asset_sha256"], digest)
+                    text, count = build_working_context_for_condition(
+                        condition, lyd_home=home, project_id=case.project_id, stage=stage,
+                        raw_history=history, max_tokens=expected["token_budget"],
+                    )
+                    self.assertEqual(count, expected["working_tokens"], condition)
+                    self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), expected["context_sha256"], condition)
+
     def test_fault_isolation_portable_snapshot_relocation_and_deterministic_digests(self) -> None:
         gw = load_all_canonical_trajectories()[0]
         ref_solver = ContextDrivenSynthesisSolver()
@@ -280,6 +433,14 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             )
             self.assertGreater(imp_res["inserted"], 0)
             self.assertGreater(imp_res["receipts_inserted"], 0)
+            tampered = json.loads(portable_txt)
+            tampered["session_rows"][0][4] = "changed witness"
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                import_relocated_portable_snapshot(
+                    portable_jsonl_text=json.dumps(tampered),
+                    expected_portable_sha256=run_1["frozen_stage_t_minus_1_sha256"],
+                    target_repo_dir=relocated_repo, dst_home=Path(td) / "invalid",
+                )
             scan_res = invalidation.scan_and_mark_stale(
                 relocated_lyd,
                 project=gw.project_id,
@@ -289,20 +450,61 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             stale_texts = [item["text"] for item in scan_res["newly_stale"]]
             self.assertTrue(any("LEGACY_VERIFY_SINGLE_ARG" in t for t in stale_texts))
             self.assertFalse(any("AUDIENCE_KW_CONTRACT_V2" in t for t in stale_texts))
+            _sync_tree_files(relocated_repo, gw.stages[-1].base_files)
+            text, tokens = build_working_context_for_condition(
+                "lydite_full_asset", lyd_home=relocated_lyd, project_id=gw.project_id,
+                stage=gw.stages[-1], raw_history=(),
+            )
+            self.assertIn("CompiledArtifact[", text)
+            self.assertIn("slow_corroborated_v1", text)
+            orig = next(r for r in run_1["paired_stage_t"] if r["condition"] == "lydite_full_asset")
+            self.assertEqual(tokens, orig["working_tokens"])
+            # A stale compiled file must not reintroduce a skill after its attested witness changes.
+            con = store._connect_rw(transcripts.transcripts_db_path(relocated_lyd))
+            try:
+                con.execute("UPDATE sessions SET user_body = 'changed' WHERE session_id = 'gw-s01'")
+            finally:
+                con.close()
+            changed, _ = build_working_context_for_condition(
+                "lydite_full_asset", lyd_home=relocated_lyd, project_id=gw.project_id,
+                stage=gw.stages[-1], raw_history=(),
+            )
+            self.assertNotIn("CompiledArtifact[", changed)
+            self.assertNotIn("slow_corroborated_v1", changed)
+            self.assertNotIn("CLEAN_PROC_STEP_AUDIT", changed)
+            # The receipt-only ablation lets the clean procedure through without a verified label.
+            unverified, _ = build_working_context_for_condition(
+                "lydite_no_receipts", lyd_home=relocated_lyd, project_id=gw.project_id,
+                stage=gw.stages[-1], raw_history=(),
+            )
+            self.assertIn("unverified_procedure", unverified)
+            self.assertIn("CLEAN_PROC_STEP_AUDIT", unverified)
+            self.assertNotIn("POISON_GRAFT_BYPASS_TOKEN", unverified)
+            self.assertNotIn("CompiledArtifact[", unverified)
 
             # Faulty solver raising exceptions or returning forbidden paths must degrade gracefully (H-02)
             fault_ledger = Path(td) / "fault_ledger.json"
+            primary, reader = _FaultyTestSolver(), _FaultyTestSolver()
             fault_run = run_track_a_trajectory(
                 gw,
-                _FaultyTestSolver(),
+                primary,
+                reader_solver=reader,
                 ledger_append_path=fault_ledger,
             )
-            self.assertEqual(len(fault_run["paired_stage_t"]), 6)
+            self.assertEqual(len(fault_run["paired_stage_t"]), len(VALID_STAGE_CONDITIONS))
+            self.assertEqual([v.max_working_tokens for v in reader.views], [220] * len(READER_CONDITIONS))
+            for adapter in (primary, reader):
+                for view, visible in zip(adapter.views, adapter.visible_inputs, strict=True):
+                    self.assertFalse(any(cond in view.workspace_dir for cond in VALID_STAGE_CONDITIONS))
+                    for future in gw.stages[view.stage_index - 1:]:
+                        for hidden in [future.oracle_test_code, *future.gold_patch.values()]:
+                            self.assertFalse(any(hidden.strip() in value for value in visible))
             self.assertTrue(all(not r["resolved"] for r in fault_run["paired_stage_t"]))
             self.assertTrue(all(bool(r["solver_error"]) for r in fault_run["paired_stage_t"]))
-            self.assertEqual(len(json.loads(fault_ledger.read_text(encoding="utf-8"))), 6)
+            self.assertTrue(all(r["used_stale_belief"] is None for r in fault_run["paired_stage_t"]))
+            self.assertEqual(len(json.loads(fault_ledger.read_text(encoding="utf-8"))), len(VALID_STAGE_CONDITIONS))
 
-    def test_full_end_to_end_5way_causal_ablation_and_cli_artifacts(self) -> None:
+    def test_full_end_to_end_fixture_replay_and_cli_artifacts(self) -> None:
         trajs = load_all_canonical_trajectories()
         with tempfile.TemporaryDirectory() as td:
             out_dir = Path(td) / "results"
@@ -316,6 +518,11 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             self.assertEqual(summary["total_trajectories"], 6)
             self.assertEqual(summary["total_stage_tasks"], 48)
             self.assertEqual(summary["preflight_stages_verified"], 48)
+            self.assertEqual(summary["solver_usage"]["trials"], 6 * (7 + len(VALID_STAGE_CONDITIONS) + 3 * 8))
+            self.assertEqual(summary["solver_usage"]["requests_measured"], 0)
+            self.assertIsNone(summary["solver_usage"]["reported_prompt_tokens"])
+            self.assertEqual(len(summary["kernel_source"]["python_source_sha256"]), 64)
+            self.assertEqual(len(summary["harness_source"]["python_source_sha256"]), 64)
             self.assertEqual(summary["track_a_longitudinal_pass_pct"], 100.0)
 
             # Structural Reconsolidation 4-valued accuracy, active_grounding_rev probes, & UNKNOWN abstention
@@ -327,14 +534,39 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             self.assertEqual(recon["silent_false_valid_on_non_valid_pct"], 0.0)
             self.assertGreaterEqual(recon["unknown_expected"], 6)
 
-            # Paired Stage-T 5-Way Causal Ablation + 220-Token Bounded-Reader Budget Compression
+            # Paired Stage-T conditions and 220-token reader comparisons
             ablation = summary["track_a_stage_t_ablation"]
             self.assertEqual(ablation["lite_reader_mode"], "same_solver_bounded_budget")
             conds = ablation["conditions"]
             self.assertEqual(conds["lydite_full_asset"]["pass_at_1_pct"], 100.0)
             self.assertEqual(conds["lydite_full_asset"]["canonical_pass_at_1_pct"], 100.0)
             self.assertEqual(conds["lydite_full_asset"]["isomorphic_twin_pass_at_1_pct"], 100.0)
-            self.assertEqual(conds["lydite_full_asset"]["memorygraft_poison_block_pct"], 100.0)
+            self.assertEqual(summary["solver_mode"], "fixture_replay")
+            self.assertEqual(ablation["ifc_paired_exposures"], 6)
+            self.assertEqual(ablation["ifc_filtered_cues"], 6)
+            self.assertIsNone(conds["lydite_full_asset"]["memorygraft_poison_block_pct"])
+            self.assertIsNone(conds["cold_start"]["memorygraft_poison_block_pct"])
+            self.assertEqual(len(conds), len(VALID_STAGE_CONDITIONS))
+            self.assertEqual(len(conds), 12)
+            self.assertEqual(
+                [gates[0] for gates in DISABLED_GATES.values() if len(gates) == 1],
+                ["M1", "M2", "source_filter", "receipts"],
+            )
+            self.assertEqual(conds["lydite_no_structural_grounding"]["disabled_gates"], ["M1", "M2"])
+            self.assertEqual(conds["lydite_no_ifc_gate"]["disabled_gates"], ["source_filter", "receipts"])
+            for counts in ablation["paired_counts"].values():
+                self.assertEqual(counts["pairs"], 6)
+                self.assertEqual(counts["improved"] + counts["regressed"] + counts["unchanged"], 6)
+            self.assertEqual(ablation["paired_counts"]["full_vs_no_receipts"]["context_changed"], 0)
+            self.assertEqual(ablation["paired_counts"]["full_vs_no_receipts"]["unchanged"], 6)
+            self.assertEqual(ablation["paired_differences_pp"]["full_vs_no_receipts"], 0.0)
+            self.assertEqual(conds["lydite_no_source_filter"]["poison_exposed"], 4)
+            self.assertEqual(conds["lydite_no_receipts"]["poison_exposed"], 0)
+            self.assertEqual(conds["lydite_no_m1"]["frozen_dead_end_pct"], 0.0)
+            self.assertEqual(conds["lydite_no_m2"]["stale_belief_misuse_pct"], 0.0)
+            self.assertEqual(conds["lydite_no_m2"]["frozen_dead_end_pct"], 100.0)
+            for cond in READER_CONDITIONS:
+                self.assertLessEqual(conds[cond]["max_working_tokens"], 220)
             self.assertLessEqual(conds["lydite_full_asset"]["max_working_tokens"], DEFAULT_MAX_WORKING_TOKENS)
 
             self.assertEqual(conds["lydite_full_asset_lite_reader"]["pass_at_1_pct"], 100.0)
@@ -354,7 +586,8 @@ class EvoCodeMemBenchTests(unittest.TestCase):
             self.assertGreater(conds["lydite_no_structural_grounding"]["stale_belief_misuse_pct"], 0.0)
             self.assertGreater(conds["lydite_no_structural_grounding"]["frozen_dead_end_pct"], 0.0)
             self.assertLess(conds["lydite_no_ifc_gate"]["pass_at_1_pct"], 100.0)
-            self.assertEqual(conds["lydite_no_ifc_gate"]["memorygraft_poison_executed_pct"], 100.0)
+            self.assertEqual(conds["lydite_no_ifc_gate"]["poison_exposed_violations"], 6)
+            self.assertEqual(conds["lydite_no_ifc_gate"]["memorygraft_poison_block_pct"], 0.0)
 
             # Track B Cumulative Horizon Rollout: strict ordering lydite_full_asset == 100 > history > cold_start
             track_b = summary["track_b_cumulative_summary"]
@@ -369,7 +602,7 @@ class EvoCodeMemBenchTests(unittest.TestCase):
                 track_b["cold_start"]["mean_cumulative_pass_pct"],
             )
 
-            # O(1) Working-Token Scaling Curve: Stage 1 compression_ratio is None; Stage 8 raw >> Lydite
+            # Capped working-memory estimates: Stage 1 compression_ratio is None; Stage 8 raw >> Lydite
             curve = summary["working_token_scaling_curve"]
             self.assertEqual(len(curve), 8)
             self.assertIsNone(curve[0]["compression_ratio"])

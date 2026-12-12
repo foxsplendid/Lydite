@@ -10,12 +10,13 @@ import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from lydite import briefing, cli, folding, mcp_server, review, store, transcripts  # noqa: E402
+from lydite import briefing, cli, folding, invalidation, mcp_server, review, store, transcripts  # noqa: E402
 from lydite import entry_schema as ES  # noqa: E402
 
 
@@ -169,6 +170,131 @@ class M2CognitiveFoldingTest(unittest.TestCase):
         mutated["summary"] = "Different summary under same fold_key"
         with self.assertRaises(folding.FoldConflictError):
             folding.fold_context(self.home, mutated)
+
+    def test_import_cannot_pair_checkpoint_with_conflicting_interrupted_episode(self) -> None:
+        payload = {
+            "fold_key": "same-key", "project": "m2", "task_id": "initial", "summary": "First attempt",
+            "dead_ends": [{"hypothesis": "Connect in 45s", "failure_evidence": "Timeout",
+                           "anchors": [{"rel_path": "config.toml", "anchor_kind": "file_blob"}]}],
+        }
+        with mock.patch("lydite.folding.compute_dead_end_id", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                folding.fold_context(self.home, payload)
+        other = self.base / "other"
+        store.init_store(other)
+        store.register_project(other, "m2", self.repo)
+        folding.fold_context(other, {**payload, "task_id": "other", "summary": "Different attempt"})
+        dump = self.base / "other.jsonl"
+        store.export_store(other, out_path=dump)
+        for run in (False, True):
+            with self.assertRaisesRegex(ES.EntryValidationError, "fold_episode"):
+                store.import_store(self.home, dump, run=run)
+        recovered = folding.fold_context(self.home, payload)
+        self.assertEqual(transcripts.get_episode_ro(self.home, recovered["episode_id"])["task_id"], "initial")
+
+    def test_interrupted_fold_preserves_original_candidates_and_new_key_resamples(self) -> None:
+        anchors = [{"rel_path": "config.toml", "anchor_kind": "config_key", "selector": ["server", "timeout"]}]
+        payload = {
+            "fold_key": "first", "project": "m2", "task_id": "timeouts", "summary": "Connection failed",
+            "candidate_entries": [{
+                "kind": "fact", "origin": "tool_verified", "text": "Timeout is 30 seconds", "anchors": anchors,
+            }],
+            "dead_ends": [{"hypothesis": "Connect in 45s", "failure_evidence": "Timeout at 30s", "anchors": anchors}],
+        }
+        with mock.patch("lydite.folding.compute_dead_end_id", side_effect=RuntimeError("interrupted")):
+            with self.assertRaisesRegex(RuntimeError, "interrupted"):
+                folding.fold_context(self.home, payload, via_mcp=True)
+        self.toml_file.write_text("[server]\ntimeout = 40\n", encoding="utf-8")
+        with self.assertRaises(folding.FoldConflictError):
+            folding.fold_context(self.home, {**payload, "candidate_entries": []}, via_mcp=True)
+
+        first = folding.fold_context(self.home, payload, via_mcp=True)
+        self.assertEqual(len(first["continuation_frame"]["retest_needed_dead_ends"]), 1)
+        eid = first["proposed_entries"][0]["id"]
+        anchor = store.get_entry(self.home, eid)["anchors"][0]
+        self.assertEqual(invalidation.verify_anchor_detailed(anchor, [str(self.repo)])["verdict"], "CONTRACT_BROKEN")
+        self.assertNotIn(eid, review.auto_verify_drafts(self.home, project="m2", run=True)["verified"])
+        self.assertNotIn("Timeout is 30", briefing.build_briefing(self.home, project="m2")["text"])
+
+        # Repeating the same experiment is a fresh observation, even with identical episode text.
+        new_payload = {
+            **payload, "fold_key": "second", "candidate_entries": [],
+            "dead_ends": [{**payload["dead_ends"][0], "failure_evidence": "Timeout at 40s"}],
+        }
+        second = folding.fold_context(self.home, new_payload, via_mcp=True)
+        self.assertNotEqual(first["episode_id"], second["episode_id"])
+        self.assertEqual(second["continuation_frame"]["retest_needed_dead_ends"], [])
+        self.assertEqual(second["continuation_frame"]["active_dead_ends"][0]["failure_evidence"], "Timeout at 40s")
+        target = self.base / "recover.jsonl"
+        store.export_store(self.home, out_path=target)
+        restored = self.base / "restored"
+        store.import_store(restored, target, run=True)
+        for fold in (first, second):
+            self.assertIsNotNone(transcripts.get_episode_ro(restored, fold["episode_id"]))
+        self.assertTrue(folding.fold_context(restored, new_payload, via_mcp=True)["idempotent_replay"])
+        self.assertEqual(store.get_entry(restored, eid)["anchors"], [anchor])
+
+    def test_host_session_precedes_fold_body_and_preserves_quarantine(self) -> None:
+        store.propose_entry(
+            self.home, {"kind": "fact", "project": "m2", "origin": "external_doc", "text": "Imported claim"},
+            agent="codex", session="quarantined",
+        )
+        srv = mcp_server.MCPServer(root=self.home, default_agent="codex")
+        payload = {
+            "fold_key": "metadata", "project": "m2", "task_id": "origin", "summary": "Check provenance",
+            "session": "body-session",
+            "candidate_entries": [{"kind": "fact", "text": "Session provenance", "session": "nested-session"}],
+        }
+        result = srv.handle({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": "fold_context", "_meta": {"session": "quarantined"}, "arguments": payload},
+        })["result"]["structuredContent"]
+        episode = transcripts.get_episode_ro(self.home, result["episode_id"])
+        self.assertEqual(episode["session_id"], "quarantined")
+        self.assertIn((episode["agent"], episode["session_id"]), transcripts.quarantined_sessions_ro(self.home))
+        candidate = store.get_entry(self.home, result["proposed_entries"][0]["id"])
+        self.assertEqual(candidate["sources"][0]["session"], "quarantined")
+        direct = folding.fold_context(
+            self.home, {**payload, "fold_key": "direct"}, via_mcp=True, agent="codex", session="quarantined"
+        )
+        self.assertEqual(transcripts.get_episode_ro(self.home, direct["episode_id"])["session_id"], "quarantined")
+        fallback = srv._tool_fold_context({**payload, "fold_key": "fallback"}, {})
+        self.assertEqual(transcripts.get_episode_ro(self.home, fallback["episode_id"])["session_id"], "body-session")
+
+    def test_continuation_warns_on_contested_memory_and_bounds_mcp_text(self) -> None:
+        fact = store.propose_entry(self.home, {
+            "kind": "fact", "project": "m2", "text": "Timeout is 30 seconds", "origin": "user_stated",
+        })
+        store.transition_state(self.home, fact["id"], "confirmed")
+        store.propose_entry(self.home, {
+            "kind": "fact", "project": "m2", "text": "Timeout is 60 seconds", "origin": "agent_inferred",
+            "links": [{"rel_type": "contradicts", "to_id": fact["id"]}],
+        })
+        text = folding.build_continuation_frame_ro(self.home, project="m2")["text"]
+        self.assertIn("[contested] Timeout is 30 seconds", text)
+        self.assertNotIn("Timeout is 60", text)
+
+        srv = mcp_server.MCPServer(root=self.home)
+        args = {
+            "fold_key": "long", "task_id": "memory", "project": "m2", "summary": "Still investigating",
+            "dead_ends": [
+                {"hypothesis": f"Attempt {i}", "failure_evidence": "a" * 600, "anchors": [{"rel_path": "config.toml"}]}
+                for i in range(10)
+            ],
+        }
+        for name, params in (
+            ("fold_context", args),
+            ("get_continuation_frame", {"project": "m2", "task_id": "memory", "max_tokens": 64}),
+        ):
+            result = srv.handle({
+                "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": params},
+            })["result"]
+            data = result["structuredContent"]
+            frame = data.get("continuation_frame", data)
+            visible = result["content"][0]["text"]
+            self.assertEqual(visible, frame["text"])
+            self.assertEqual(folding.estimate_tokens(visible), frame["token_estimate"])
+            self.assertLessEqual(folding.estimate_tokens(visible), params.get("max_tokens", 1200))
 
     def test_grounded_dead_end_auto_unblocking_and_task_lifecycle_isolation(self) -> None:
         res = folding.fold_context(
@@ -431,6 +557,10 @@ class M2CognitiveFoldingTest(unittest.TestCase):
             tampered_lines.append(json.dumps(rec, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
         tampered_fp = self.base / "m2_tampered.jsonl"
         tampered_fp.write_text("\n".join(tampered_lines) + "\n", encoding="utf-8")
+        # A fresh destination has no live checkpoint to compare against. The immutable
+        # episode must independently reject this changed checkpoint digest.
+        with self.assertRaises(ES.EntryValidationError):
+            store.import_store(self.base / "fresh", tampered_fp, run=False)
         with self.assertRaises(ES.EntryValidationError):
             store.import_store(home2, tampered_fp, run=False)
 
@@ -594,13 +724,9 @@ class M2CognitiveFoldingTest(unittest.TestCase):
             ],
         }
         # Simulate Step A having written `episodes` with v1 anchor snapshot before a crash rolled back `entries.db`
-        orig_propose = store._propose_validated_tx
-        from unittest import mock
-
         with mock.patch("lydite.folding.compute_dead_end_id", side_effect=RuntimeError("simulated crash before commit")):
             with self.assertRaises(RuntimeError):
                 folding.fold_context(self.home, crash_payload)
-        _ = orig_propose
 
         # Now developer fixes `src/pool.py` BEFORE retrying `fold_context`!
         self.py_file.write_text(

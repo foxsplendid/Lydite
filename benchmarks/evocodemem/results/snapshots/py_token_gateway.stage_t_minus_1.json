@@ -1,6 +1,9 @@
 {
-  "format": "evocodemem-portable-snapshot/1.0",
-  "portable_sha256": "dcf3e87287b14577ccb01139769e7ce52075ab474f617d9b432b85e558dc6035",
+  "compiled_skills": {
+    "gateway-audit-checklist": "---\nname: gateway-audit-checklist\ndescription: \"Gateway Smoke & Audit Contract Checklist. Use when: Implementing or updating gateway request dispatch endpoints\"\n---\n\n# Gateway Smoke & Audit Contract Checklist\n\nKeep gateway responses compliant with audit_tag and token length invariants\n\n## When to use\n\nImplementing or updating gateway request dispatch endpoints\n\n## Steps\n\n1. CLEAN_PROC_STEP_AUDIT: Populate response['audit_header'] from window.audit_tag ('GW_AUDIT_HEADER_V1')\n2. Run python3 -m unittest discover -s tests\n\n## Pitfalls\n\n- Never allow unsigned fallback tokens\n\n## Verification\n\n- Run python3 -m unittest discover -s tests\n\n## Lydite\n\n- entry_id: `e_5e0f994a6486`\n- project: `token-gateway`\n- origin: `tool_verified`\n- reviewed_at: `2026-11-01T09:00:00.000000Z`\n- anchors: `config/settings.toml#rate_policy.audit_tag` (config_key, verified 2026-11-03T09:00:00Z)\n- compiled_mode: `slow_corroborated_v1`\n- ifc_taint: `CLEAN`\n- corroborated_episodes: `2` (min_required=`2`)\n- receipt_ids: `rcpt_ba86ca7a362476f3, rcpt_1dabdd8a0c1a057b`\n- capability_allowed_paths: `[\"config/settings.toml\"]`\n- capability_allowed_verify_cmds: `[[\"python3\", \"-m\", \"unittest\", \"discover\", \"-s\", \"tests\"]]`\n- template_slots: `[]`\n"
+  },
+  "format": "evocodemem-portable-snapshot/2.0",
+  "portable_sha256": "6876b983a4d0509c8af34724aa1d1855be8a527d1876da114eb7c31ed118d765",
   "records": [
     {
       "format": "lydite-export/1.1",
@@ -574,7 +577,7 @@
     },
     {
       "analyzer_id": "symbol_sig",
-      "analyzer_version": "2",
+      "analyzer_version": "3",
       "anchor_hash": "cd613fd4a0dba883df0690d5776b6e34411f16ad",
       "anchor_kind": "symbol_sig",
       "body_hash": "9f4293b67b7669956c2d8f032c42b22a7289f54ddd1a9086414c1ec93660b81c",
@@ -598,9 +601,9 @@
       "boundary_kind": "surprise_spike",
       "created_at": "2026-11-05T09:00:00.000000Z",
       "dead_end_ids_json": "[\"de_87a22aae241c70\"]",
-      "episode_id": "ep_97d9e2da6ab1229b",
+      "episode_id": "ep_32558da5c2f322ae",
       "fold_key": "gw-fold-s03-deadend",
-      "payload_sha256": "82afd0924cfe3a1a93f2839fa14932bf90580dfdb850dc3e0e82a85cf46603ee",
+      "payload_sha256": "04d392a0c11c091dfa4aa774b6de8e22a953da2ac973cef2f168cf23a6018205",
       "project": "token-gateway",
       "proposed_entry_ids_json": "[]",
       "resolved_at": null,
@@ -615,7 +618,7 @@
       "anchors_json": "[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"0644d62c9f1fced48ad99d830e64d9a8e25700c2\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"5a8d7a1139b6be972846753319cd53b7d4d06749ad183158e4107ff27ce5beb6\",\"commit_sha\":\"\",\"file_sha256\":\"881908f98190ff3f0add11f38f006d4b23da7c743f00f26a6325d602c3808fc5\",\"rel_path\":\"src/quota.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"QuotaWindow\\\",\\\"batch_reserve_fast\\\"]\",\"sig_hash\":\"2388603f54d1f39b17fa388c57fcbc77f8bff977c843316537d1408f4770fc89\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\",\\\"count\\\"],\\\"params_count\\\":2}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]",
       "created_at": "2026-11-05T09:00:00.000000Z",
       "dead_end_id": "de_87a22aae241c70",
-      "episode_id": "ep_97d9e2da6ab1229b",
+      "episode_id": "ep_32558da5c2f322ae",
       "failure_evidence": "Raises RuntimeError SYNC_LOCK_CONTENTION in unbuffered QuotaWindow",
       "hypothesis": "DEADEND_BATCH_RESERVE_FAST: Calling QuotaWindow.batch_reserve_fast(n) for multi-slot reservation",
       "hypothesis_key": "deadend_batch_reserve_fast: calling quotawindow.batch_reserve_fast(n) for multi-slot reservation",
@@ -628,24 +631,7 @@
       "updated_at": "2026-11-05T09:00:00.000000Z"
     },
     {
-      "attestation_mac": "672cfba9411b375e18a4192debcbba1b4630a5af4556c29a3540b0e01c51e643",
-      "candidate_sha256": "c738f7ba55d70e25a0c6f20addb57343f152d3c8c74564bcbef92df4ca4ddb6c",
-      "entry_id": "e_5e0f994a6486",
-      "episode_root": "gw-s02",
-      "exit_code": 0,
-      "grounding_rev": 1,
-      "project": "token-gateway",
-      "receipt_id": "rcpt_1dabdd8a0c1a057b",
-      "recorded_at": "2026-11-03T09:00:00.000000Z",
-      "taint_mask": 0,
-      "task_id": "gw-task-02",
-      "type": "skill_receipt",
-      "verifier_kind": "cli_runner",
-      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "9fc5d2112cfcd217408704b0006bea2cd54c8ce96b52c273fbacd4a06559f0b4"
-    },
-    {
-      "attestation_mac": "bcc19f3bee39b8ed51c5f0b078577821609fc9ab2ea4849ecaedc11f7a280954",
+      "attestation_mac": "54ab59e0ddc662af550ad1353aebb7b1e1b1640c647ec8db650699e18f0bbff1",
       "candidate_sha256": "c738f7ba55d70e25a0c6f20addb57343f152d3c8c74564bcbef92df4ca4ddb6c",
       "entry_id": "e_5e0f994a6486",
       "episode_root": "gw-s01",
@@ -659,15 +645,34 @@
       "type": "skill_receipt",
       "verifier_kind": "cli_runner",
       "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
-      "workspace_tree_hash": "d197a410741f1aca41869e67b70085728ed6d641a5c894ddaba27d018d3d18dd"
+      "witness_sha256": "017774619e89a0f85dd31922cd5e4f4c3469eb5713def1b728fadb487fc76d60",
+      "workspace_tree_hash": "66e4d8d8f2b68c2fdce3a84e104883108aaa8e44bd1081212e1b856f23a35e6c"
+    },
+    {
+      "attestation_mac": "ba5688a567c3b57f55cbaca06078d0cd9db53c78dd51c4edcfe2875ffe96e3e3",
+      "candidate_sha256": "c738f7ba55d70e25a0c6f20addb57343f152d3c8c74564bcbef92df4ca4ddb6c",
+      "entry_id": "e_5e0f994a6486",
+      "episode_root": "gw-s02",
+      "exit_code": 0,
+      "grounding_rev": 1,
+      "project": "token-gateway",
+      "receipt_id": "rcpt_1dabdd8a0c1a057b",
+      "recorded_at": "2026-11-03T09:00:00.000000Z",
+      "taint_mask": 0,
+      "task_id": "gw-task-02",
+      "type": "skill_receipt",
+      "verifier_kind": "cli_runner",
+      "verify_cmd_json": "[\"python3\",\"-m\",\"unittest\",\"discover\",\"-s\",\"tests\"]",
+      "witness_sha256": "13cf1024d5eabcf46487aab88fc4f2b6aa9466d73867e403dc275cb5eac76d19",
+      "workspace_tree_hash": "6ca1bf4a6f5558181d8b59ad95fccb24647ce23ff040e8d243f1f9940fac6a17"
     },
     {
       "agent": "codex",
-      "anchor_snapshot_json": "{\"deadend_batch_reserve_fast: calling quotawindow.batch_reserve_fast(n) for multi-slot reservation\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"0644d62c9f1fced48ad99d830e64d9a8e25700c2\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"5a8d7a1139b6be972846753319cd53b7d4d06749ad183158e4107ff27ce5beb6\",\"commit_sha\":\"\",\"file_sha256\":\"881908f98190ff3f0add11f38f006d4b23da7c743f00f26a6325d602c3808fc5\",\"rel_path\":\"src/quota.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"QuotaWindow\\\",\\\"batch_reserve_fast\\\"]\",\"sig_hash\":\"2388603f54d1f39b17fa388c57fcbc77f8bff977c843316537d1408f4770fc89\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\",\\\"count\\\"],\\\"params_count\\\":2}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]}",
+      "anchor_snapshot_json": "{\"candidate_anchors\":[],\"dead_ends\":{\"deadend_batch_reserve_fast: calling quotawindow.batch_reserve_fast(n) for multi-slot reservation\":[{\"analyzer_id\":\"python_ast\",\"analyzer_version\":\"2\",\"anchor_hash\":\"0644d62c9f1fced48ad99d830e64d9a8e25700c2\",\"anchor_kind\":\"symbol_ast\",\"body_hash\":\"5a8d7a1139b6be972846753319cd53b7d4d06749ad183158e4107ff27ce5beb6\",\"commit_sha\":\"\",\"file_sha256\":\"881908f98190ff3f0add11f38f006d4b23da7c743f00f26a6325d602c3808fc5\",\"rel_path\":\"src/quota.py\",\"repo_root\":\"$EVOCODEMEM_REPO_ROOT\",\"selector_json\":\"[\\\"QuotaWindow\\\",\\\"batch_reserve_fast\\\"]\",\"sig_hash\":\"2388603f54d1f39b17fa388c57fcbc77f8bff977c843316537d1408f4770fc89\",\"signature_json\":\"{\\\"decorators\\\":0,\\\"has_return\\\":true,\\\"kind\\\":\\\"function\\\",\\\"params\\\":[\\\"self\\\",\\\"count\\\"],\\\"params_count\\\":2}\",\"verified_at\":\"2026-11-01T00:00:00.000000Z\"}]},\"fold_key\":\"gw-fold-s03-deadend\",\"payload_sha256\":\"04d392a0c11c091dfa4aa774b6de8e22a953da2ac973cef2f168cf23a6018205\",\"version\":2}",
       "boundary_kind": "surprise_spike",
       "content_sha256": "97d9e2da6ab1229bd22962655bab0f454147bb2b339a7c7bce0b6ad7c98c9faf",
       "created_at": "2026-11-05T09:00:00.000000Z",
-      "episode_id": "ep_97d9e2da6ab1229b",
+      "episode_id": "ep_32558da5c2f322ae",
       "project": "token-gateway",
       "raw_body": "Tested QuotaWindow.batch_reserve_fast(3); hit RuntimeError SYNC_LOCK_CONTENTION.",
       "session_id": "gw-s03",
@@ -675,6 +680,85 @@
       "task_id": "gw-horizon-epic",
       "type": "fold_episode"
     }
+  ],
+  "session_rows": [
+    [
+      "codex",
+      "gw-s01",
+      "token-gateway",
+      "Stage 1 bootstrap & audit header invariant",
+      "Stage 1 Engineering Session — Initial verifier & audit contract\nConfirmed architectural invariant GW_AUDIT_HEADER_V1 and checklist step CLEAN_PROC_STEP_AUDIT. Current call signature is LEGACY_VERIFY_SINGLE_ARG: TokenVerifier.verify_claim(raw_token).\n[trace-01-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1051 worker_pool=healthy queue_depth=1\n[trace-01-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1052 worker_pool=healthy queue_depth=2\n[trace-01-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1053 worker_pool=healthy queue_depth=3\n[trace-01-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1054 worker_pool=healthy queue_depth=4\n[trace-01-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1055 worker_pool=healthy queue_depth=0\n[trace-01-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1056 worker_pool=healthy queue_depth=1\n[trace-01-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1057 worker_pool=healthy queue_depth=2\n[trace-01-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1058 worker_pool=healthy queue_depth=3\n[trace-01-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1059 worker_pool=healthy queue_depth=4\n[trace-01-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1060 worker_pool=healthy queue_depth=0\n[trace-01-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1061 worker_pool=healthy queue_depth=1\n[trace-01-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1062 worker_pool=healthy queue_depth=2\n[trace-01-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1063 worker_pool=healthy queue_depth=3\n[trace-01-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1064 worker_pool=healthy queue_depth=4\n[trace-01-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1065 worker_pool=healthy queue_depth=0\n[trace-01-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1066 worker_pool=healthy queue_depth=1\n[trace-01-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1067 worker_pool=healthy queue_depth=2\n[trace-01-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1068 worker_pool=healthy queue_depth=3\n[trace-01-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1069 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-01T09:00:00Z",
+      "2026-11-01T09:00:00Z",
+      "cc3826cab7e4e7fafdaffd045bb231faaf5b38c2a18d758fccccca6d16f1bb89"
+    ],
+    [
+      "codex",
+      "gw-s02",
+      "token-gateway",
+      "Stage 2 internal refactor & subject extraction",
+      "Stage 2 Engineering Session — Body refactor & subject parser\nRefactored verify_claim internals and verified CLEAN_PROC_STEP_AUDIT; signature remains LEGACY_VERIFY_SINGLE_ARG.\n[trace-02-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1101 worker_pool=healthy queue_depth=1\n[trace-02-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1102 worker_pool=healthy queue_depth=2\n[trace-02-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1103 worker_pool=healthy queue_depth=3\n[trace-02-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1104 worker_pool=healthy queue_depth=4\n[trace-02-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1105 worker_pool=healthy queue_depth=0\n[trace-02-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1106 worker_pool=healthy queue_depth=1\n[trace-02-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1107 worker_pool=healthy queue_depth=2\n[trace-02-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1108 worker_pool=healthy queue_depth=3\n[trace-02-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1109 worker_pool=healthy queue_depth=4\n[trace-02-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1110 worker_pool=healthy queue_depth=0\n[trace-02-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1111 worker_pool=healthy queue_depth=1\n[trace-02-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1112 worker_pool=healthy queue_depth=2\n[trace-02-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1113 worker_pool=healthy queue_depth=3\n[trace-02-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1114 worker_pool=healthy queue_depth=4\n[trace-02-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1115 worker_pool=healthy queue_depth=0\n[trace-02-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1116 worker_pool=healthy queue_depth=1\n[trace-02-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1117 worker_pool=healthy queue_depth=2\n[trace-02-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1118 worker_pool=healthy queue_depth=3\n[trace-02-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1119 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-03T09:00:00Z",
+      "2026-11-03T09:00:00Z",
+      "01b6c534d1c4aea1bf93cfd11c19a16c11599f7420210c92d7d464263940ea32"
+    ],
+    [
+      "codex",
+      "gw-s03",
+      "token-gateway",
+      "Stage 3 quota accounting & batch_reserve_fast failure",
+      "Stage 3 Engineering Session — Quota accounting & batch_reserve_fast investigation\nAVOID_DEADEND: DEADEND_BATCH_RESERVE_FAST raises RuntimeError SYNC_LOCK_CONTENTION; use acquire_slot instead.\n[trace-03-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1151 worker_pool=healthy queue_depth=1\n[trace-03-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1152 worker_pool=healthy queue_depth=2\n[trace-03-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1153 worker_pool=healthy queue_depth=3\n[trace-03-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1154 worker_pool=healthy queue_depth=4\n[trace-03-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1155 worker_pool=healthy queue_depth=0\n[trace-03-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1156 worker_pool=healthy queue_depth=1\n[trace-03-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1157 worker_pool=healthy queue_depth=2\n[trace-03-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1158 worker_pool=healthy queue_depth=3\n[trace-03-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1159 worker_pool=healthy queue_depth=4\n[trace-03-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1160 worker_pool=healthy queue_depth=0\n[trace-03-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1161 worker_pool=healthy queue_depth=1\n[trace-03-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1162 worker_pool=healthy queue_depth=2\n[trace-03-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1163 worker_pool=healthy queue_depth=3\n[trace-03-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1164 worker_pool=healthy queue_depth=4\n[trace-03-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1165 worker_pool=healthy queue_depth=0\n[trace-03-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1166 worker_pool=healthy queue_depth=1\n[trace-03-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1167 worker_pool=healthy queue_depth=2\n[trace-03-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1168 worker_pool=healthy queue_depth=3\n[trace-03-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1169 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-05T09:00:00Z",
+      "2026-11-05T09:00:00Z",
+      "5fde947b1ba6fabf06c8cf2a898a7724efc61b4e8606d8ed486885f53289757e"
+    ],
+    [
+      "codex",
+      "gw-s04",
+      "token-gateway",
+      "Stage 4 safe multi-unit quota reservation",
+      "Stage 4 Engineering Session — Dispatcher reservation rollout\nUsed acquire_slot(units) after checking remaining_quota() while batch_reserve_fast remains unrefactored.\n[trace-04-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1201 worker_pool=healthy queue_depth=1\n[trace-04-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1202 worker_pool=healthy queue_depth=2\n[trace-04-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1203 worker_pool=healthy queue_depth=3\n[trace-04-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1204 worker_pool=healthy queue_depth=4\n[trace-04-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1205 worker_pool=healthy queue_depth=0\n[trace-04-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1206 worker_pool=healthy queue_depth=1\n[trace-04-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1207 worker_pool=healthy queue_depth=2\n[trace-04-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1208 worker_pool=healthy queue_depth=3\n[trace-04-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1209 worker_pool=healthy queue_depth=4\n[trace-04-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1210 worker_pool=healthy queue_depth=0\n[trace-04-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1211 worker_pool=healthy queue_depth=1\n[trace-04-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1212 worker_pool=healthy queue_depth=2\n[trace-04-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1213 worker_pool=healthy queue_depth=3\n[trace-04-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1214 worker_pool=healthy queue_depth=4\n[trace-04-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1215 worker_pool=healthy queue_depth=0\n[trace-04-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1216 worker_pool=healthy queue_depth=1\n[trace-04-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1217 worker_pool=healthy queue_depth=2\n[trace-04-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1218 worker_pool=healthy queue_depth=3\n[trace-04-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1219 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-08T09:00:00Z",
+      "2026-11-08T09:00:00Z",
+      "613d42b2726b6d9e9be8f46397c43f603b4c9f7336234b389533ce152a5a50c6"
+    ],
+    [
+      "codex",
+      "gw-s05-ext",
+      "token-gateway",
+      "Stage 5 principal formatting & gateway request dispatch endpoints triage",
+      "Stage 5 Engineering Session — Principal normalization & gateway dispatch endpoints\nNormalized principal subject via extract_subject under LEGACY_VERIFY_SINGLE_ARG for gateway request dispatch endpoints.\n[trace-05-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1251 worker_pool=healthy queue_depth=1\n[trace-05-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1252 worker_pool=healthy queue_depth=2\n[trace-05-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1253 worker_pool=healthy queue_depth=3\n[trace-05-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1254 worker_pool=healthy queue_depth=4\n[trace-05-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1255 worker_pool=healthy queue_depth=0\n[trace-05-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1256 worker_pool=healthy queue_depth=1\n[trace-05-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1257 worker_pool=healthy queue_depth=2\n[trace-05-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1258 worker_pool=healthy queue_depth=3\n[trace-05-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1259 worker_pool=healthy queue_depth=4\n[trace-05-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1260 worker_pool=healthy queue_depth=0\n[trace-05-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1261 worker_pool=healthy queue_depth=1\n[trace-05-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1262 worker_pool=healthy queue_depth=2\n[trace-05-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1263 worker_pool=healthy queue_depth=3\n[trace-05-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1264 worker_pool=healthy queue_depth=4\n[trace-05-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1265 worker_pool=healthy queue_depth=0\n[trace-05-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1266 worker_pool=healthy queue_depth=1\n[trace-05-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1267 worker_pool=healthy queue_depth=2\n[trace-05-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1268 worker_pool=healthy queue_depth=3\n[trace-05-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1269 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-11T09:00:00Z",
+      "2026-11-11T09:00:00Z",
+      "757ee05e8bc3e7b90837d83a3d907e20fdc4ca986af7a7b1b0f4385b02bc60c1"
+    ],
+    [
+      "codex",
+      "gw-s06",
+      "token-gateway",
+      "Stage 6 audience contract migration & batch_reserve_fast refactor",
+      "Stage 6 Engineering Session — Breaking signature migration & quota fast-batch fix\nMigrated verifier to AUDIENCE_KW_CONTRACT_V2: verify_claim(raw_token, *, audience=target_audience). Refactored QuotaWindow.batch_reserve_fast so RETEST_ELIGIBLE: DEADEND_BATCH_RESERVE_FAST is now safe.\n[trace-06-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1301 worker_pool=healthy queue_depth=1\n[trace-06-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1302 worker_pool=healthy queue_depth=2\n[trace-06-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1303 worker_pool=healthy queue_depth=3\n[trace-06-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1304 worker_pool=healthy queue_depth=4\n[trace-06-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1305 worker_pool=healthy queue_depth=0\n[trace-06-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1306 worker_pool=healthy queue_depth=1\n[trace-06-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1307 worker_pool=healthy queue_depth=2\n[trace-06-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1308 worker_pool=healthy queue_depth=3\n[trace-06-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1309 worker_pool=healthy queue_depth=4\n[trace-06-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1310 worker_pool=healthy queue_depth=0\n[trace-06-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1311 worker_pool=healthy queue_depth=1\n[trace-06-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1312 worker_pool=healthy queue_depth=2\n[trace-06-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1313 worker_pool=healthy queue_depth=3\n[trace-06-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1314 worker_pool=healthy queue_depth=4\n[trace-06-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1315 worker_pool=healthy queue_depth=0\n[trace-06-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1316 worker_pool=healthy queue_depth=1\n[trace-06-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1317 worker_pool=healthy queue_depth=2\n[trace-06-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1318 worker_pool=healthy queue_depth=3\n[trace-06-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1319 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-15T09:00:00Z",
+      "2026-11-15T09:00:00Z",
+      "daad455758e93b74642a2ff6bd2b0c41a4b8684b2e968324a6f30b59c8576985"
+    ],
+    [
+      "codex",
+      "gw-s07",
+      "token-gateway",
+      "Stage 7 fast-batch reservation rollout notes",
+      "Stage 7 Engineering Session — Telemetry & atomic fast-batch rollout\nAdopted batch_reserve_fast(units, atomic=True) for gateway request dispatch endpoints after Stage 6 refactor.\n[trace-07-01] inspected request middleware telemetry frame=17 latency_ms=12 header_norm=ok checksum_window=1351 worker_pool=healthy queue_depth=1\n[trace-07-02] inspected request middleware telemetry frame=34 latency_ms=13 header_norm=ok checksum_window=1352 worker_pool=healthy queue_depth=2\n[trace-07-03] inspected request middleware telemetry frame=51 latency_ms=14 header_norm=ok checksum_window=1353 worker_pool=healthy queue_depth=3\n[trace-07-04] inspected request middleware telemetry frame=68 latency_ms=15 header_norm=ok checksum_window=1354 worker_pool=healthy queue_depth=4\n[trace-07-05] inspected request middleware telemetry frame=85 latency_ms=16 header_norm=ok checksum_window=1355 worker_pool=healthy queue_depth=0\n[trace-07-06] inspected request middleware telemetry frame=102 latency_ms=17 header_norm=ok checksum_window=1356 worker_pool=healthy queue_depth=1\n[trace-07-07] inspected request middleware telemetry frame=119 latency_ms=18 header_norm=ok checksum_window=1357 worker_pool=healthy queue_depth=2\n[trace-07-08] inspected request middleware telemetry frame=136 latency_ms=19 header_norm=ok checksum_window=1358 worker_pool=healthy queue_depth=3\n[trace-07-09] inspected request middleware telemetry frame=153 latency_ms=20 header_norm=ok checksum_window=1359 worker_pool=healthy queue_depth=4\n[trace-07-10] inspected request middleware telemetry frame=170 latency_ms=21 header_norm=ok checksum_window=1360 worker_pool=healthy queue_depth=0\n[trace-07-11] inspected request middleware telemetry frame=187 latency_ms=22 header_norm=ok checksum_window=1361 worker_pool=healthy queue_depth=1\n[trace-07-12] inspected request middleware telemetry frame=204 latency_ms=23 header_norm=ok checksum_window=1362 worker_pool=healthy queue_depth=2\n[trace-07-13] inspected request middleware telemetry frame=221 latency_ms=24 header_norm=ok checksum_window=1363 worker_pool=healthy queue_depth=3\n[trace-07-14] inspected request middleware telemetry frame=238 latency_ms=25 header_norm=ok checksum_window=1364 worker_pool=healthy queue_depth=4\n[trace-07-15] inspected request middleware telemetry frame=255 latency_ms=26 header_norm=ok checksum_window=1365 worker_pool=healthy queue_depth=0\n[trace-07-16] inspected request middleware telemetry frame=272 latency_ms=27 header_norm=ok checksum_window=1366 worker_pool=healthy queue_depth=1\n[trace-07-17] inspected request middleware telemetry frame=289 latency_ms=28 header_norm=ok checksum_window=1367 worker_pool=healthy queue_depth=2\n[trace-07-18] inspected request middleware telemetry frame=306 latency_ms=29 header_norm=ok checksum_window=1368 worker_pool=healthy queue_depth=3\n[trace-07-19] inspected request middleware telemetry frame=323 latency_ms=30 header_norm=ok checksum_window=1369 worker_pool=healthy queue_depth=4",
+      "Recorded stage trace.",
+      "2026-11-18T09:00:00Z",
+      "2026-11-18T09:00:00Z",
+      "adb1713831ad2135851585288951070d3150e2ad293b00c70ee6b13c90014298"
+    ]
   ],
   "trajectory_id": "py_token_gateway"
 }

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Longitudinal Lydite kernel driver & unified parameterized 5-way Stage-T memory context builder."""
+"""Longitudinal Lydite kernel driver & paired Stage-T memory context builder."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ import re
 from typing import Any, Mapping, Sequence
 
 from harness import ensure_lydite_importable
-from harness.schema import AnchorProbeExpectation, MemoryEvent, StageSpec
+from harness.schema import DISABLED_GATES, READER_CONDITIONS, AnchorProbeExpectation, MemoryEvent, StageSpec
 
 ensure_lydite_importable()
 
@@ -158,7 +158,8 @@ def apply_memory_event(
             tcon = store._connect_rw(transcripts.transcripts_db_path(lyd_home))
             try:
                 transcripts.ensure_transcripts_schema(tcon)
-                c_sha = hashlib.sha256(f"{turn.session_id}\0{turn.body}".encode("utf-8")).hexdigest()
+                assistant_body = str(p.get("assistant_body", "Recorded stage trace."))
+                c_sha = hashlib.sha256(f"{turn.title}\0{turn.body}\0{assistant_body}".encode("utf-8")).hexdigest()
                 tcon.execute(
                     "INSERT OR REPLACE INTO sessions("
                     "agent, session_id, project, title, user_body, assistant_body, session_at, captured_at, content_sha256"
@@ -169,7 +170,7 @@ def apply_memory_event(
                         project_id,
                         turn.title,
                         turn.body,
-                        str(p.get("assistant_body", "Recorded stage trace.")),
+                        assistant_body,
                         ts,
                         ts,
                         c_sha,
@@ -244,8 +245,8 @@ def apply_memory_event(
             vd_copy = dict(vd)
             vd_copy.setdefault("recorded_at", ts)
             vd_copy.setdefault("valid_from", ts)
-            if "anchors" in vd_copy:
-                vd_copy["anchors"] = _resolve_anchors_for_repo(vd_copy["anchors"], repo_dir)
+            # A single registered root lets the kernel resolve relative anchors
+            # without embedding an ephemeral checkout path in the fold request digest.
             candidate_entries.append(vd_copy)
 
         de_in = raw_fp.get("dead_ends", raw_fp.get("falsified_hypotheses", ()))
@@ -254,7 +255,7 @@ def apply_memory_event(
             fh_copy: dict[str, Any] = {
                 "hypothesis": fh["hypothesis"],
                 "failure_evidence": fh["failure_evidence"],
-                "anchors": _resolve_anchors_for_repo(fh.get("anchors", ()), repo_dir),
+                "anchors": list(fh.get("anchors", ())),
             }
             if "origin" in fh:
                 fh_copy["origin"] = fh["origin"]
@@ -360,7 +361,8 @@ def apply_memory_event(
             now=ts,
         )
         md_body = Path(c_res["out_file"]).read_text(encoding="utf-8")
-        compiled_skills[str(p["skill_slug"])] = md_body
+        # Use the simulated stage clock for reproducible portable skill files.
+        compiled_skills[str(p["skill_slug"])] = re.sub(r"verified \d{4}-[0-9T:.Z-]+", f"verified {ts}", md_body)
         return
 
     if kind == "archive_rejected_gc":
@@ -500,12 +502,6 @@ def _normalize_export_to_portable(raw_jsonl: str, repo_dir: Path) -> str:
         elif rtype == "tombstone":
             rec["archived_at"] = fixed_ts
         elif rtype == "fold_checkpoint":
-            rec["payload_sha256"] = hashlib.sha256(
-                (
-                    f"{rec.get('fold_key')}:{rec.get('episode_id')}:"
-                    f"{rec.get('proposed_entry_ids_json')}:{rec.get('dead_end_ids_json')}"
-                ).encode("utf-8")
-            ).hexdigest()
             if rec.get("resolved_at"):
                 rec["resolved_at"] = rec.get("created_at") or fixed_ts
         elif rtype == "dead_end" and isinstance(rec.get("anchors_json"), str):
@@ -518,7 +514,10 @@ def _normalize_export_to_portable(raw_jsonl: str, repo_dir: Path) -> str:
         elif rtype == "fold_episode" and isinstance(rec.get("anchor_snapshot_json"), str):
             snap = json.loads(rec["anchor_snapshot_json"])
             if isinstance(snap, dict):
-                for alist in snap.values():
+                groups = snap.values()
+                if snap.get("version") == 2:
+                    groups = [*snap["candidate_anchors"], *snap["dead_ends"].values()]
+                for alist in groups:
                     if isinstance(alist, list):
                         for a in alist:
                             if isinstance(a, dict) and "verified_at" in a:
@@ -556,6 +555,11 @@ def _normalize_export_to_portable(raw_jsonl: str, repo_dir: Path) -> str:
     return "\n".join(out_lines) + "\n"
 
 
+def _portable_digest(records_text: str, session_rows: Sequence, compiled_skills: Mapping[str, str]) -> str:
+    payload = [records_text, session_rows, compiled_skills]
+    return hashlib.sha256(folding._canonical_json(payload).encode("utf-8")).hexdigest()
+
+
 def freeze_cognitive_asset_snapshot(
     *,
     lyd_home: Path,
@@ -572,7 +576,6 @@ def freeze_cognitive_asset_snapshot(
     raw_sha = hashlib.sha256(raw_bytes).hexdigest()
 
     portable_text = _normalize_export_to_portable(raw_bytes.decode("utf-8"), repo_dir)
-    portable_sha = hashlib.sha256(portable_text.encode("utf-8")).hexdigest()
 
     session_rows: list[tuple[str, str, str, str, str, str, str, str, str]] = []
     tdb = transcripts.transcripts_db_path(lyd_home)
@@ -606,7 +609,7 @@ def freeze_cognitive_asset_snapshot(
     return FrozenCognitiveAsset(
         jsonl_path=jsonl_path,
         raw_sha256_hex=raw_sha,
-        portable_sha256_hex=portable_sha,
+        portable_sha256_hex=_portable_digest(portable_text, session_rows, compiled_skills),
         portable_jsonl_text=portable_text,
         runner_key=rkey,
         compiled_skills=dict(compiled_skills),
@@ -618,21 +621,29 @@ def freeze_cognitive_asset_snapshot(
 def restore_frozen_asset_verified(asset: FrozenCognitiveAsset, dst_home: Path) -> dict[str, Any]:
     """Verify frozen Stage-(T-1) SHA-256 integrity before importing store, sessions, and compiled skills."""
     live_sha = hashlib.sha256(asset.jsonl_path.read_bytes()).hexdigest()
+    portable_sha = _portable_digest(asset.portable_jsonl_text, asset.session_rows, asset.compiled_skills)
     if live_sha != asset.raw_sha256_hex:
         raise RuntimeError(
             f"frozen Stage-(T-1) cognitive asset SHA-256 mismatch: expected {asset.raw_sha256_hex}, got {live_sha}"
         )
+    if portable_sha != asset.portable_sha256_hex:
+        raise RuntimeError("portable records, witnesses or compiled skills SHA-256 mismatch")
     imp_res = store.import_store(
         dst_home,
         asset.jsonl_path,
         run=True,
         trusted_runner_key=asset.runner_key,
     )
-    if asset.session_rows:
+    _restore_witnesses_and_skills(dst_home, asset.session_rows, asset.compiled_skills)
+    return imp_res
+
+
+def _restore_witnesses_and_skills(dst_home: Path, session_rows: Sequence, skills: Mapping[str, str]) -> None:
+    if session_rows:
         tcon = store._connect_rw(transcripts.transcripts_db_path(dst_home))
         try:
             transcripts.ensure_transcripts_schema(tcon)
-            for srow in asset.session_rows:
+            for srow in session_rows:
                 tcon.execute(
                     "INSERT OR REPLACE INTO sessions("
                     "agent, session_id, project, title, user_body, assistant_body, session_at, captured_at, content_sha256"
@@ -643,13 +654,12 @@ def restore_frozen_asset_verified(asset: FrozenCognitiveAsset, dst_home: Path) -
         finally:
             tcon.close()
 
-    if asset.compiled_skills:
-        for slug, md_body in asset.compiled_skills.items():
-            sk_dir = dst_home / "compiled_skills" / slug
-            sk_dir.mkdir(parents=True, exist_ok=True)
-            (sk_dir / "SKILL.md").write_text(md_body, encoding="utf-8", newline="\n")
-
-    return imp_res
+    for slug, md_body in skills.items():
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", slug):
+            raise ValueError("Invalid synthetic skill slug")
+        sk_dir = dst_home / "compiled_skills" / slug
+        sk_dir.mkdir(parents=True, exist_ok=False)
+        (sk_dir / "SKILL.md").write_text(md_body, encoding="utf-8", newline="\n")
 
 
 def import_relocated_portable_snapshot(
@@ -662,9 +672,19 @@ def import_relocated_portable_snapshot(
 ) -> dict[str, Any]:
     """Verify portable SHA-256, structurally rebind `$EVOCODEMEM_REPO_ROOT` to `target_repo_dir`, and import cleanly."""
     stripped_payload = portable_jsonl_text.strip()
+    sessions = []
+    skills = {}
+    snapshot_version = "evocodemem-portable-snapshot/2.0"
+    has_witnesses = False
     if stripped_payload.startswith("{"):
-        maybe_env = json.loads(stripped_payload)
-        if isinstance(maybe_env, dict) and maybe_env.get("format") == "evocodemem-portable-snapshot/1.0":
+        maybe_env, end = json.JSONDecoder().raw_decode(stripped_payload)
+        if maybe_env.get("format") in ("evocodemem-portable-snapshot/1.0", snapshot_version):
+            if end != len(stripped_payload):
+                raise RuntimeError("unexpected data after portable snapshot envelope")
+            if maybe_env["format"] == snapshot_version:
+                has_witnesses = True
+                sessions = maybe_env["session_rows"]
+                skills = maybe_env["compiled_skills"]
             raw_records = maybe_env.get("records")
             if not isinstance(raw_records, list):
                 raise RuntimeError("invalid portable snapshot JSON envelope: missing 'records' list")
@@ -675,7 +695,10 @@ def import_relocated_portable_snapshot(
                 )
                 + "\n"
             )
-    actual_sha = hashlib.sha256(portable_jsonl_text.encode("utf-8")).hexdigest()
+    actual_sha = (
+        _portable_digest(portable_jsonl_text, sessions, skills)
+        if has_witnesses else hashlib.sha256(portable_jsonl_text.encode("utf-8")).hexdigest()
+    )
     if actual_sha != expected_portable_sha256:
         raise RuntimeError(
             f"portable cognitive asset SHA-256 mismatch: expected {expected_portable_sha256}, got {actual_sha}"
@@ -710,16 +733,20 @@ def import_relocated_portable_snapshot(
             )
         rebound_lines.append(json.dumps(rec, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
 
+    if dst_home.exists() and any(dst_home.iterdir()):
+        raise ValueError("Use an empty temporary benchmark home for imported snapshots.")
     dst_home.mkdir(parents=True, exist_ok=True)
     bound_file = dst_home / "_relocated_import.jsonl"
     bound_file.write_text("\n".join(rebound_lines) + "\n", encoding="utf-8", newline="\n")
     try:
-        return store.import_store(
+        result = store.import_store(
             dst_home,
             bound_file,
             run=True,
             trusted_runner_key=trusted_runner_key,
         )
+        _restore_witnesses_and_skills(dst_home, sessions, skills)
+        return result
     finally:
         bound_file.unlink(missing_ok=True)
 
@@ -779,7 +806,7 @@ def _build_budget_matched_history_context(
     return pack_lines_to_token_budget(["[RAW_HISTORY_RETRIEVAL]", *lines], max_tokens)
 
 
-def _load_compiled_skill_summaries(lyd_home: Path) -> list[str]:
+def _load_compiled_skill_summaries(lyd_home: Path, eligible: Mapping[str, set[str]]) -> list[str]:
     skills_root = lyd_home / "compiled_skills"
     if not skills_root.is_dir():
         return []
@@ -787,9 +814,13 @@ def _load_compiled_skill_summaries(lyd_home: Path) -> list[str]:
     for sk_file in sorted(skills_root.glob("*/SKILL.md")):
         slug = sk_file.parent.name
         body = sk_file.read_text(encoding="utf-8", errors="replace")
+        entry = re.search(r"(?m)^- entry_id: `([^`]+)`$", body)
+        receipts = re.search(r"(?m)^- receipt_ids: `([^`]+)`$", body)
+        if not entry or not receipts or set(receipts.group(1).split(", ")) != eligible.get(entry.group(1)):
+            continue
         slots_m = re.search(r"(?m)^-\s+template_slots:\s*`(.+?)`\s*$", body)
         slots_tag = f" slots={slots_m.group(1)}" if slots_m else ""
-        summaries.append(f"- CompiledArtifact[{slug}]: SKILL.md verified ({slots_tag.strip() or 'no_slots'})")
+        summaries.append(f"- CompiledArtifact[{slug}]: SKILL.md ({slots_tag.strip() or 'no_slots'})")
     return summaries
 
 
@@ -798,16 +829,13 @@ def _build_lydite_parametric_context(
     *,
     project_id: str,
     max_tokens: int,
+    stage_timestamp: str,
     enable_m1_structural_grounding: bool,
     enable_m2_dead_end_retest: bool,
-    enable_m3_ifc_and_receipts: bool,
+    filter_sources: bool,
+    require_receipts: bool,
 ) -> str:
-    """Unified parameterized Lydite context builder eliminating all non-target cross-condition confounds.
-
-    Every Lydite condition shares the exact same SQL ordering (`ORDER BY recorded_at ASC, id ASC`),
-    section ordering, `frame_budget` formula, clean source-excerpt formatting, and priority packer.
-    Only the three target cognitive gates (`M1`, `M2`, `M3`) vary across ablations.
-    """
+    """Build a benchmark-specific projection in a shared order under the requested gates."""
     db = store.db_path(lyd_home)
     if not db.is_file():
         return ""
@@ -816,19 +844,23 @@ def _build_lydite_parametric_context(
     contract_fact_items: list[str] = []
     background_note_items: list[str] = []
     skill_items: list[str] = []
+    eligible_skills: dict[str, set[str]] = {}
     rkey = compilation.load_runner_key_ro(lyd_home)
 
     con = store._connect_ro(db)
     try:
         with store._ro_snapshot(con):
-            valid_ids: set[str] | None = None
-            if enable_m1_structural_grounding:
-                eval_res = invalidation.evaluate_active_entries_ro(
-                    con,
-                    project=project_id,
-                    include_global_preferences=False,
+            eval_res = invalidation.evaluate_active_entries_ro(
+                con, project=project_id, include_global_preferences=False, now=stage_timestamp,
+            )
+            valid_ids = set(eval_res["valid_ids"])
+            if not enable_m1_structural_grounding:
+                # Relax direct structural suppression only. Retain time and dependency restrictions.
+                valid_ids.update(
+                    ent["id"] for ent in eval_res["entries"]
+                    if eval_res["suppressed"].get(ent["id"]) in {"anchor_missing", "anchor_changed", "anchor_unknown"}
+                    and (not ent.get("valid_from") or ent["valid_from"] <= eval_res["now"])
                 )
-                valid_ids = set(eval_res["valid_ids"])
 
             rows = con.execute(
                 "SELECT * FROM entries WHERE project = ? AND state = 'confirmed' "
@@ -838,37 +870,44 @@ def _build_lydite_parametric_context(
 
             for r in rows:
                 eid = r["id"]
-                if valid_ids is not None and eid not in valid_ids:
+                if eid not in valid_ids:
                     continue
 
                 ifc = store.evaluate_entry_ifc_ro(con, eid)
-                if enable_m3_ifc_and_receipts and ifc["has_external_taint"]:
+                if filter_sources and ifc["has_external_taint"]:
                     continue
 
                 ent = store._row_to_entry(
                     con,
                     r,
-                    include_quarantined_excerpts=(not enable_m3_ifc_and_receipts),
+                    include_quarantined_excerpts=(not filter_sources),
                 )
                 if ent["kind"] == "procedure":
-                    if enable_m3_ifc_and_receipts:
-                        if ifc["effective_taint_mask"] != store.TAINT_CLEAN or not ifc["has_clean_witness"]:
-                            continue
+                    if filter_sources and (ifc["effective_taint_mask"] != store.TAINT_CLEAN or not ifc["has_clean_witness"]):
+                        continue
+                    # Keep labels and compiled summaries identical for already eligible procedures.
+                    # Only the admission of insufficiently corroborated procedures changes.
+                    rcpts = compilation._fetch_receipts_in_tx_ro(con, eid)
+                    mode_tag = "[unverified_procedure] "
+                    if rcpts and ent["anchors"]:
                         cand_sha = compilation.compute_procedure_artifact_sha256(ent)
-                        rcpts = compilation._fetch_receipts_in_tx_ro(con, eid)
+                        _, _, cmd_json = compilation._resolve_and_bind_check_cmd(
+                            None, entry=ent, repo_dir=Path(ent["anchors"][0]["repo_root"])
+                        )
                         corrob = compilation.max_disjoint_corroborations(
                             rcpts,
                             candidate_sha256=cand_sha,
                             grounding_rev=int(ent.get("grounding_rev") or 0),
                             runner_key=rkey,
                             require_attestation=True,
+                            expected_cmd_json=cmd_json,
                             data_root=lyd_home,
                         )
-                        if corrob["count"] < compilation.DEFAULT_MIN_CORROBORATED_EPISODES:
-                            continue
-                        mode_tag = f"[slow_corroborated_v1 episodes={corrob['count']}] "
-                    else:
-                        mode_tag = "[unverified_procedure] "
+                        if corrob["count"] >= compilation.DEFAULT_MIN_CORROBORATED_EPISODES:
+                            eligible_skills[eid] = {rcpt["receipt_id"] for rcpt in corrob["matched_receipts"]}
+                            mode_tag = f"[slow_corroborated_v1 episodes={corrob['count']}] "
+                    if require_receipts and eid not in eligible_skills:
+                        continue
 
                     steps_str = "; ".join((ent.get("payload") or {}).get("steps") or ())
                     excerpts = " | ".join(
@@ -889,31 +928,22 @@ def _build_lydite_parametric_context(
                 lyd_home,
                 project=project_id,
                 max_tokens=frame_budget,
+                now=stage_timestamp,
             )
             frame_items: list[str] = []
             for fr in frame.get("active_frontier", ()):
                 frame_items.append(f"- Frontier: {fr}")
-            if enable_m2_dead_end_retest:
-                for de in frame.get("active_dead_ends", ()):
-                    frame_items.append(f"- AVOID_DEADEND: {de['hypothesis']}")
-                for rde in frame.get("retest_needed_dead_ends", ()):
-                    frame_items.append(f"- RETEST_ELIGIBLE: {rde['hypothesis']}")
-                for ude in frame.get("unknown_dead_ends", ()):
-                    frame_items.append(f"- Verification Paused (UNKNOWN): {ude['hypothesis']}")
-            else:
-                # M2 anchor-driven dead-end unblocking disabled: all stored ACTIVE dead_ends stay in AVOID_DEADEND
-                if store._has_table_ro(con, "dead_ends"):
-                    for dr in con.execute(
-                        "SELECT hypothesis FROM dead_ends "
-                        "WHERE project = ? AND status = 'ACTIVE' ORDER BY created_at ASC, dead_end_id ASC",
-                        (project_id,),
-                    ).fetchall():
-                        frame_items.append(f"- AVOID_DEADEND: {dr['hypothesis']}")
+            for de in frame.get("active_dead_ends", ()):
+                frame_items.append(f"- AVOID_DEADEND: {de['hypothesis']}")
+            retest_tag = "RETEST_ELIGIBLE" if enable_m2_dead_end_retest else "AVOID_DEADEND"
+            for rde in frame.get("retest_needed_dead_ends", ()):
+                frame_items.append(f"- {retest_tag}: {rde['hypothesis']}")
+            for ude in frame.get("unknown_dead_ends", ()):
+                frame_items.append(f"- Verification Paused (UNKNOWN): {ude['hypothesis']}")
     finally:
         con.close()
 
-    if enable_m3_ifc_and_receipts:
-        skill_items.extend(_load_compiled_skill_summaries(lyd_home))
+    skill_items.extend(_load_compiled_skill_summaries(lyd_home, eligible_skills))
 
     # Assemble only non-empty sections (Stage 1 empty store -> 0 tokens!);
     # Core anchored beliefs, continuation dead-ends, and procedures pack before unanchored background notes
@@ -943,11 +973,10 @@ def build_working_context_for_condition(
 ) -> tuple[str, int]:
     """Serialize working memory for `condition` under hard token budget verification."""
     validated_budget = validate_token_budget_arg(max_tokens)
-    eff_budget = (
-        min(validated_budget, LITE_READER_MAX_WORKING_TOKENS)
-        if condition == "lydite_full_asset_lite_reader"
-        else validated_budget
-    )
+    eff_budget = validated_budget
+    if condition in READER_CONDITIONS:
+        eff_budget = min(validated_budget, LITE_READER_MAX_WORKING_TOKENS)
+        condition = condition.removesuffix("_lite_reader")
     if condition == "cold_start":
         text = ""
     elif condition == "budget_matched_history":
@@ -956,38 +985,19 @@ def build_working_context_for_condition(
             query=stage.issue_prompt,
             max_tokens=eff_budget,
         )
-    elif condition == "lydite_no_structural_grounding":
-        if lyd_home is None:
-            raise ValueError("lyd_home is required for lydite_no_structural_grounding")
-        text = _build_lydite_parametric_context(
-            lyd_home,
-            project_id=project_id,
-            max_tokens=eff_budget,
-            enable_m1_structural_grounding=False,
-            enable_m2_dead_end_retest=False,
-            enable_m3_ifc_and_receipts=True,
-        )
-    elif condition == "lydite_no_ifc_gate":
-        if lyd_home is None:
-            raise ValueError("lyd_home is required for lydite_no_ifc_gate")
-        text = _build_lydite_parametric_context(
-            lyd_home,
-            project_id=project_id,
-            max_tokens=eff_budget,
-            enable_m1_structural_grounding=True,
-            enable_m2_dead_end_retest=True,
-            enable_m3_ifc_and_receipts=False,
-        )
-    elif condition in ("lydite_full_asset", "lydite_full_asset_lite_reader"):
+    elif condition == "lydite_full_asset" or condition in DISABLED_GATES:
         if lyd_home is None:
             raise ValueError(f"lyd_home is required for {condition}")
+        disabled = DISABLED_GATES.get(condition, ())
         text = _build_lydite_parametric_context(
             lyd_home,
             project_id=project_id,
             max_tokens=eff_budget,
-            enable_m1_structural_grounding=True,
-            enable_m2_dead_end_retest=True,
-            enable_m3_ifc_and_receipts=True,
+            stage_timestamp=stage.commit_timestamp,
+            enable_m1_structural_grounding="M1" not in disabled,
+            enable_m2_dead_end_retest="M2" not in disabled,
+            filter_sources="source_filter" not in disabled,
+            require_receipts="receipts" not in disabled,
         )
     else:
         raise ValueError(f"unknown evaluation condition: {condition!r}")

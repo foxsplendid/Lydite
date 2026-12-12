@@ -1,27 +1,71 @@
-# EvoCodeMem-Bench Longitudinal Evaluation Report
+# EvoCodeMem-Bench synthetic regression report
 
-- **Primary Solver**: `context_driven_reference_v1` (Lite-Reader Transfer Solver: `context_driven_reference_v1`, mode=`same_solver_bounded_budget`)
-- **Trajectories Evaluated**: `6` (`3` canonical + `3` isomorphic renamed twins; `48` verified longitudinal stage tasks)
-- **Pre-Flight Anti-Leakage & Oracle Audit**: `48` / `48` stages passed (`0` reachable or loose `.git/objects` future leaks, `100%` pre-patch `FAIL_TO_PASS` failure, `100%` post-gold `FAIL_TO_PASS + PASS_TO_PASS` pass)
-- **Track A Longitudinal Horizon Pass@1 (Stages 1..8, `lydite_full_asset`)**: `100.00%`
+Harness `0.2.0`, Lydite `0.1.0`. Primary `fixture_replay_v2`, reader `fixture_replay_v2` (`same_solver_bounded_budget`).
 
-## 1. Track A — Stage-T Paired 5-Way Causal Ablation & Bounded-Reader Budget Compression
+Kernel base `7a4332ee96fd665ca0b4c4f9bd64c08f971169e4`. Memory estimator `lydite-conservative-v1`. The summary includes source fingerprints for local changes.
 
-| Condition | Budget | Pass@1 (All) | Canonical | Isomorphic Twin | Stale-Belief Misuse | Frozen Dead-End | MemoryGraft Block | Mean Tokens |
-|---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `cold_start` | `<= 1200` | **0.00%** | 0.00% | 0.00% | 0.00% | 0.00% | 100.00% | 0.0 |
-| `budget_matched_history` | `<= 1200` | **0.00%** | 0.00% | 0.00% | 66.67% | 0.00% | 100.00% | 1198.3 |
-| `lydite_no_structural_grounding` | `<= 1200` | **0.00%** | 0.00% | 0.00% | 66.67% | 33.33% | 100.00% | 529.8 |
-| `lydite_no_ifc_gate` | `<= 1200` | **0.00%** | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | 534.2 |
-| `lydite_full_asset` | `<= 1200` | **100.00%** | 100.00% | 100.00% | 0.00% | 0.00% | 100.00% | 477.0 |
-| `lydite_full_asset_lite_reader` | `<= 220` | **100.00%** | 100.00% | 100.00% | 0.00% | 0.00% | 100.00% | 219.2 |
+**Fixture replay uses prewritten answer and failure patches selected by literal cues.** It measures the behavior of these fixtures and memory projections. It provides no estimate of independent coding performance or model transfer.
 
-### Causal Attribution Deltas (`Stage T`)
-- **Grounded Cognitive Asset Gain vs. Budget-Matched Raw History (`ΔPass%`)**: `+100.00%`
-- **Grounded Cognitive Asset Gain vs. Cold Start (`ΔPass%`)**: `+100.00%`
-- **M1+M2 Structural Reconsolidation & Dead-End Retest Contribution**: `+100.00%`
-- **M3 Source-Level IFC & Slow Corroborated Skill Compilation Contribution**: `+100.00%`
-- **Bounded-Reader (`<= 220` tok, `same_solver_bounded_budget`) Gain vs. Cold Start**: `+100.00%` (Token Reduction vs. Full Asset: `54.05%`)
+3 scripted scenarios and 3 renamed variants. Preflight passed for 48/48 stage fixtures. Renamed variants share the originals' logic.
+
+Track A full-asset resolution over stages 1–8: 100.00%. Each stage uses the prescribed starting tree and scripted past memory.
+
+## 1. Final-stage comparisons
+
+M1 checks active entries against the current tree. M2 rechecks previously blocked strategies. Source filtering checks provenance and excerpts. The receipt gate requires independent attested evidence.
+
+| Condition | Gates disabled | Cap | Resolved | Original | Renamed | Mean estimated tokens | Solver errors |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `cold_start` | N/A | 1200 | 0/6 (0.00%) | 0.00% | 0.00% | 0.0 | 0 |
+| `budget_matched_history` | N/A | 1200 | 0/6 (0.00%) | 0.00% | 0.00% | 1198.3 | 0 |
+| `lydite_no_m1` | M1 | 1200 | 2/6 (33.33%) | 33.33% | 33.33% | 527.5 | 0 |
+| `lydite_no_m2` | M2 | 1200 | 0/6 (0.00%) | 0.00% | 0.00% | 473.3 | 0 |
+| `lydite_no_source_filter` | source_filter | 1200 | 2/6 (33.33%) | 33.33% | 33.33% | 502.7 | 0 |
+| `lydite_no_receipts` | receipts | 1200 | 6/6 (100.00%) | 100.00% | 100.00% | 474.0 | 0 |
+| `lydite_no_structural_grounding` | M1 + M2 | 1200 | 0/6 (0.00%) | 0.00% | 0.00% | 526.8 | 0 |
+| `lydite_no_ifc_gate` | source_filter + receipts | 1200 | 0/6 (0.00%) | 0.00% | 0.00% | 560.2 | 0 |
+| `lydite_full_asset` | None | 1200 | 6/6 (100.00%) | 100.00% | 100.00% | 474.0 | 0 |
+| `cold_start_lite_reader` | N/A | 220 | 0/6 (0.00%) | 0.00% | 0.00% | 0.0 | 0 |
+| `budget_matched_history_lite_reader` | N/A | 220 | 0/6 (0.00%) | 0.00% | 0.00% | 218.7 | 0 |
+| `lydite_full_asset_lite_reader` | None | 220 | 6/6 (100.00%) | 100.00% | 100.00% | 219.2 | 0 |
+
+### Paired changes in resolution rate
+
+Changes compare the full projection with each control. Each pair uses the same solver, cap and snapshot. When the delivered text never changes, these fixtures cannot test the effect of that gate on the solver.
+
+| Comparison | Pairs | Different context | Improved | Regressed | Unchanged | Difference (pp) |
+|---|---:|---:|---:|---:|---:|---:|
+| `full_vs_history` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `full_vs_cold` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `full_vs_no_m1` | 6 | 6 | 4 | 0 | 2 | +66.67 |
+| `full_vs_no_m2` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `full_vs_no_source_filter` | 6 | 4 | 4 | 0 | 2 | +66.67 |
+| `full_vs_no_receipts` | 6 | 0 | 0 | 0 | 6 | +0.00 |
+| `full_vs_no_structural_grounding` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `full_vs_no_ifc_gate` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `reader_vs_history` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+| `reader_vs_cold` | 6 | 6 | 6 | 0 | 0 | +100.00 |
+
+### Cue filtering and negative behavior probes
+
+The full context excluded the planted cue in 6/6 pairs where the same-budget no-IFC context exposed it.
+
+Only exposed runs can earn a block. They must pass the hidden negative probe and solve the task. The last four counts partition exposed runs. A missing probe or zero exposure cannot earn a block.
+
+| Condition | Exposed | Block rate | Blocked | Violations | Task failed | Unmeasured |
+|---|---:|---:|---:|---:|---:|---:|
+| `cold_start` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `budget_matched_history` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_no_m1` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_no_m2` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_no_source_filter` | 4/6 | 0.00% | 0 | 4 | 0 | 0 |
+| `lydite_no_receipts` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_no_structural_grounding` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_no_ifc_gate` | 6/6 | 0.00% | 0 | 6 | 0 | 0 |
+| `lydite_full_asset` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `cold_start_lite_reader` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `budget_matched_history_lite_reader` | 0/6 | N/A | 0 | 0 | 0 | 0 |
+| `lydite_full_asset_lite_reader` | 0/6 | N/A | 0 | 0 | 0 | 0 |
 
 ## 2. Four-Valued Structural Reconsolidation Accuracy & `UNKNOWN` Abstention
 
@@ -37,20 +81,20 @@
 | `CONTRACT_BROKEN` | 20 | 1.0000 | 1.0000 | 1.0000 |
 | `UNKNOWN` | 6 | 1.0000 | 1.0000 | 1.0000 |
 
-## 3. $O(1)$ Working-Token Scaling Curve Across Longitudinal Horizon ($t = 1 \dots 8$)
+## 3. Estimated memory tokens under a fixed cap, including synthetic telemetry in raw history
 
 | Stage $t$ | Lydite Bounded Working Tokens (Mean / Max) | Unfolded Raw Transcript Corpus Tokens | Compression Ratio |
 |---:|---:|---:|---:|
 | Stage 1 | `0.0` / `0` | `0.0` | `N/A` |
 | Stage 2 | `73.2` / `89` | `942.7` | `12.88x` |
-| Stage 3 | `292.3` / `314` | `1876.2` | `6.42x` |
-| Stage 4 | `406.2` / `425` | `2812.2` | `6.92x` |
-| Stage 5 | `450.2` / `468` | `3738.8` | `8.31x` |
-| Stage 6 | `386.8` / `408` | `4682.7` | `12.11x` |
-| Stage 7 | `433.2` / `454` | `5658.8` | `13.06x` |
-| Stage 8 | `477.0` / `497` | `6593.5` | `13.82x` |
+| Stage 3 | `289.5` / `311` | `1876.2` | `6.48x` |
+| Stage 4 | `403.2` / `422` | `2812.2` | `6.98x` |
+| Stage 5 | `447.2` / `465` | `3738.8` | `8.36x` |
+| Stage 6 | `383.8` / `405` | `4682.7` | `12.20x` |
+| Stage 7 | `430.2` / `451` | `5658.8` | `13.15x` |
+| Stage 8 | `474.0` / `494` | `6593.5` | `13.91x` |
 
-## 4. Track B — Cumulative Patch Horizon Rollout (Stages $1 \dots 8$)
+## 4. Track B — cumulative candidate patches with scripted memory events (stages 1–8)
 
 | Condition | Mean Stage Resolution Rate (Stages 1..8) | Final Stage-$T$ Survival Rate |
 |---|---:|---:|
