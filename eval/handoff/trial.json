@@ -1,0 +1,121 @@
+{
+  "decisions": [
+    {
+      "keep": "ABCFHJKNOQRW",
+      "reason": "Preserve all five supported keywords and seven unsupported ones worth rechecking, including the related Rich Unicode options."
+    },
+    {
+      "keep": "ABCEFIKNOQRU",
+      "reason": "Retain all seven confirmed positives, including both changed results, and five fresh negative checks across distinct dependencies."
+    }
+  ],
+  "asset_sha256": "20fd9c4e3b2f0d163c5b7087384e0a5268b9b30a1fb047aba250c307a4323236",
+  "writer_prompt_hashes": [
+    "7372eee2f784bcb248cf4118dc5b931103a50835d85569986ee5a75fd63e0fb1",
+    "59a12188eee6e9d8777a823cdd5ecedb01a782f681de3619d197fcbcb9d3f286"
+  ],
+  "prompts": {
+    "cold": "78b050d5d3dd49454b4a663ca445cf394ad3268f0bc44e356ff05ed54a585ed8",
+    "history": "b3354b3af4cd7a562d0a956b4004d0dd47fcdcc021cdab1249b56252ec19e1eb",
+    "recent": "84dffeaf4d0055e8356b26eeff9481eb8a50a37a327a03dcf2a9e7b173ad741d",
+    "saved": "0684736e181e1cb0b6e9c7d07ab51a95ff63136c02a983fbcce9eca263622ae7",
+    "file": "b77e1165ef35063f08dd6aa44e2e3c92b2d07fa981bb539c9de1cd50c96e204e",
+    "symbol": "bb713f2a1b3de7415998df99fd9bf221c66a78ef1d3aa3289f5fcc1a2fb08162",
+    "recent_symbol": "be8df4192043b1d6f4c992f7c8bcc3ecf69009020d2def6797b19ad7d5d30a13",
+    "valid_only": "d5dd075993abe5e53726751110f23886dd86478b14b7f5c936a2ca10120a5f9b"
+  },
+  "readers": {
+    "gpt-6.3-astra": {
+      "saved": {
+        "enable": "BCFHKNOR"
+      },
+      "cold": {
+        "enable": "ABCHJKMNOQRW"
+      },
+      "recent_symbol": {
+        "enable": "ABCFHJKMNOQRW"
+      },
+      "history": {
+        "enable": "ABCFHJ KNOQRW"
+      },
+      "file": {
+        "enable": "BCHJKMNOQRW"
+      },
+      "recent": {
+        "enable": "BCHKNOR"
+      },
+      "symbol": {
+        "enable": "ABCHJKNOQRW"
+      },
+      "valid_only": {
+        "enable": "ABCFHJKMNOQRW"
+      }
+    },
+    "gpt-6.2-sol": {
+      "saved": {
+        "enable": "BCFHJKNOQRW"
+      },
+      "cold": {
+        "enable": "ABCHJKNOQRW"
+      },
+      "recent_symbol": {
+        "enable": "ABCHJKMNOQRW"
+      },
+      "history": {
+        "enable": "BCJKNOQRW"
+      },
+      "file": {
+        "enable": "BCFHJKNOQRW"
+      },
+      "recent": {
+        "enable": "BCFKNOR"
+      },
+      "symbol": {
+        "enable": "BCHJKNOQRW"
+      },
+      "valid_only": {
+        "enable": "BCHJKNOQRW"
+      }
+    }
+  },
+  "primary_protocol_sha256": "7031338a8d96679509197eed4b618078ec57ddd3192f795f279221c0adbb68be",
+  "protocol_sha256": "e5e3da150d93c4923a219afbb446d81c1916404bcf9535a89e1ec0919011a66a",
+  "reader_effort": "medium",
+  "trial_order": [
+    "saved",
+    "cold",
+    "recent_symbol",
+    "history",
+    "file",
+    "recent",
+    "symbol",
+    "valid_only"
+  ],
+  "writer_format_retries": [
+    1,
+    0
+  ],
+  "exploratory_default_reader": {
+    "saved": {
+      "enable": "BCFHJKNOQRW"
+    },
+    "cold": {
+      "enable": "ABCHJKLNORSW"
+    },
+    "recent_symbol": {
+      "enable": "ABCHJKLMNOQRSW"
+    },
+    "history": {
+      "enable": "ABCHJKMNOQRW"
+    },
+    "file": {
+      "enable": "BCFHJKNOQRW"
+    },
+    "recent": {
+      "enable": "BCHJKLNOQRSW"
+    },
+    "symbol": {
+      "enable": "BCHJKNOQRW"
+    }
+  }
+}

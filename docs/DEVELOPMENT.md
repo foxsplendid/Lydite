@@ -70,3 +70,7 @@ In one same-model smoke test with fresh sessions, the writer retained 8 of 15 at
 | visibility | `get_entry`, `search_entries` | `get_entry` |
 
 All five readers scored 5/5, including the cold start. Summed across the five cases, estimated memory tokens were 0 for cold start, 293 for history, 124 for a one-sentence summary, 625 for file anchors and 672 for symbol anchors. The excerpts exclude the common task and model response. Function names alone were informative. These cases exercise the protocol and do not establish a reader benefit. Use new repositories and independently tested patches to evaluate coding gains.
+
+### Runtime handoff experiments
+
+The [three-release pilot](../eval/handoff/README.md) replays two rounds of note selection and two reader models' allowlist edits against real vendored functions. It also includes a separate CPython test of stale failure records when runtime data changes. The additional commands require local wheels or interpreters and run outside the default test suite.

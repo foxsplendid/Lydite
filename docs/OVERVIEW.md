@@ -45,5 +45,5 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 
 1. 宿主决定何时调用 `fold_context`，也负责释放旧上下文。折叠先写不可变片段，再写检查点。中断后以原 `fold_key` 和原载荷重试，候选条目与失败记录沿用首次锚点。新一轮观察应换键。
 2. 新会话通过 `get_continuation_frame` 或 `python -m lydite fold frame --project ID --task-id TASK` 读取摘要、进度及仍有效或待重试的失败记录。保留争议标记。摘要和进度无需人工确认，不能作为已确认事实直接引用。预算只限制接续正文的估算词元数，宿主还需计入额外的结构化字段。
-3. `symbol_ast` 比较 Python 声明和实现，`config_key` 核对具体键值。JS/TS 的 `symbol_sig` 使用第 3 版分析器，旧摘要需重新核验。遇到无法可靠分析的改动，`UNKNOWN` 提示人工复查。即使锚点一致，也仍需核查原陈述与证据的关系。
+3. `symbol_ast` 比较 Python 声明和实现，`config_key` 核对具体键值。JS/TS 的 `symbol_sig` 使用第 3 版分析器，旧摘要需重新核验。遇到无法可靠分析的改动，`UNKNOWN` 提示人工复查。即使锚点一致，也仍需核查原陈述与证据的关系。[标准库实测](../eval/handoff/README.md#runtime-data-and-stale-failures)中，函数结构未变，Unicode 数据升级后旧的失败记录却可能失效。此类记录可同时绑定函数和宿主维护的数据版本键。宿主需在复核前刷新版本值，缺少可靠版本来源时应重跑相关样例。
 4. `export-skill` 可打包已确认流程。`verify-skill` 运行流程中声明的检查，`compile-skill` 默认需要来自两个任务的独立凭证。旧凭证需重新验证。重复正文、同一会话、已隔离会话或自动补出的会话 ID 不能提供新的独立证据。操作示例见[使用指南](USER_GUIDE.md)。
