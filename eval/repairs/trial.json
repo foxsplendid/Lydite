@@ -1,0 +1,814 @@
+{
+  "cases": {
+    "dbader/schedule": {
+      "asset": {
+        "asset_sha256": "949841d1e8abae62d9ad25353361cc35ff818d82cd77b6aebe73fdec7974073e",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "retained",
+            "C": "retained"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "bedc29d5d2e9b6f5b77bcddb796d3b36fd4911053da013dbd9d854f16c93ecb5",
+      "reads": {
+        "09": {
+          "answer": "{\"edits\":[[24,26,\"        elif self.unit == 'hours' and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\\n            hour, minute = time_values\\n            second = 0\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "2e3580c312df01b3fd5dcc9e9e810f7381cf4d44b87ffddbb709ca6d20789010"
+        },
+        "13": {
+          "answer": "{\"edits\":[[24,26,\"        elif self.unit == 'hours' and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\\n            hour, minute = time_values\\n            second = 0\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "f3a52cfdac3c624328b89e8739f87b856cb25d7754b24bba2ef9b55f783fe426"
+        },
+        "14": {
+          "answer": "{\"edits\":[[24,26,\"        elif self.unit == 'hours' and not self.start_day and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\\n            hour, minute = time_values\\n            second = 0\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "3e51d0c48ba07784ff83f7573caf428d56266e35c5bbf974fac70daa371ffc73"
+        },
+        "15": {
+          "answer": "{\"edits\":[[24,24,\"        elif self.unit == 'hours' and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "2e3580c312df01b3fd5dcc9e9e810f7381cf4d44b87ffddbb709ca6d20789010"
+        },
+        "31": {
+          "answer": "{\"edits\":[[24,24,\"        elif self.unit == 'hours' and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "30baf3841fae4247868cad5fd4882820fbf0a4e0b5ee5ec3622195a4f68c904e"
+        },
+        "34": {
+          "answer": "{\"edits\":[[24,26,\"        elif self.unit == 'hours' and time_values[0]:\\n            minute, second = time_values\\n        else:\\n            hour, minute = time_values\\n            second = 0\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "3e51d0c48ba07784ff83f7573caf428d56266e35c5bbf974fac70daa371ffc73"
+        },
+        "35": {
+          "answer": "{\"edits\":[[24,24,\"        elif self.unit == 'hours' and time_values[0]:\\n            minute, second = time_values\\n        else:\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "3e51d0c48ba07784ff83f7573caf428d56266e35c5bbf974fac70daa371ffc73"
+        },
+        "50": {
+          "answer": "{\"edits\":[[24,24,\"        elif self.unit == 'hours' and time_values[0]:\\n            minute, second = time_values\\n        else:\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "f3a52cfdac3c624328b89e8739f87b856cb25d7754b24bba2ef9b55f783fe426"
+        },
+        "51": {
+          "answer": "{\"edits\":[[24,24,\"        elif self.unit == 'hours' and time_values[0]:\\n            hour = 0\\n            minute, second = time_values\\n        else:\"]]}",
+          "ask": "AB",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "3e51d0c48ba07784ff83f7573caf428d56266e35c5bbf974fac70daa371ffc73"
+        },
+        "69": {
+          "answer": "{\"edits\":[[32,32,\"            if hour:\\n                minute, second = time_values\\n            hour = 0\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "30baf3841fae4247868cad5fd4882820fbf0a4e0b5ee5ec3622195a4f68c904e"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BD\",\"reason\":\"B captures seconds parsing for minutely jobs. D preserves the surprising acceptance of a two-field hourly time whose first field is discarded.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "66143ee9bdb6cdb250a1ec80f1e83f657588e726d0753debcf817e70816a5bb8"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"A preserves the surprising discard of the first field in hourly HH:MM input. C shows that minutely jobs interpret the suffix as seconds.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "18eb7ac0e5b94b1f9551a1b58a1de82ee51a181c48fb7c597e1dc539a0fab5de"
+      }
+    },
+    "mahmoud/boltons": {
+      "asset": {
+        "asset_sha256": "33b36f2fcfcd691bbe07889a5fa2fa29a14300c568ade21ba29ff721fbd3f2f4",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "44b18c8f929ba597480459eea3ae8407f79c93db8c3ee5e39fe73db2778c61ce",
+      "reads": {
+        "42": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "0fa15fb5d03d9aa36dbe8d3d9cdd248fb15c065057a605330f38ab36c45a9a4c"
+        },
+        "46": {
+          "answer": "{\"edits\":[[30,32,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\\n            now = now.replace(year=now.year + y_step + m_y_step,\\n                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "8c4665b5ef9f1671083ab793e130e88be863a0a0339534f0d549c8416334eea0"
+        },
+        "47": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "0fa15fb5d03d9aa36dbe8d3d9cdd248fb15c065057a605330f38ab36c45a9a4c"
+        },
+        "55": {
+          "answer": "{\"edits\":[[30,32,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\\n            now = now.replace(year=now.year + y_step + m_y_step,\\n                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "15a748621dc12d2e7e0f98e440eb1a7e0100f48134042be858ac0b7e4de281be"
+        },
+        "59": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "73081f9c7fe0b4e8fcb5fb8d9292415f9e6c0ae9d1caf57ddecb34a5187f55ea"
+        },
+        "60": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "73081f9c7fe0b4e8fcb5fb8d9292415f9e6c0ae9d1caf57ddecb34a5187f55ea"
+        },
+        "70": {
+          "answer": "{\"edits\":[[30,32,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\\n            now = now.replace(year=now.year + y_step + m_y_step,\\n                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "73081f9c7fe0b4e8fcb5fb8d9292415f9e6c0ae9d1caf57ddecb34a5187f55ea"
+        },
+        "73": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "8c4665b5ef9f1671083ab793e130e88be863a0a0339534f0d549c8416334eea0"
+        },
+        "77": {
+          "answer": "{\"edits\":[[30,30,\"            m_y_step, cur_month = divmod(now.month - 1 + m_step, 12)\"],[32,32,\"                              month=cur_month + 1)\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "15a748621dc12d2e7e0f98e440eb1a7e0100f48134042be858ac0b7e4de281be"
+        },
+        "85": {
+          "answer": "{\"edits\":[[30,32,\"            m_y_step, month_index = divmod(now.month - 1 + m_step, 12)\\n            now = now.replace(year=now.year + y_step + m_y_step,\\n                              month=month_index + 1)\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "73081f9c7fe0b4e8fcb5fb8d9292415f9e6c0ae9d1caf57ddecb34a5187f55ea"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BD\",\"reason\":\"B shows a backward month step moving forward across January. D isolates a TypeError with no stop. Together they cover calendar rollover and open-ended iteration.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "7082500214679aec0c0147c217d845473b73876b488a47a2ecd4ddeaa020398e"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"A captures the open-ended iteration failure. C shows a backward monthly step moving forward at a year boundary, potentially preventing termination.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "721af061e2e6f1d24bae36bd2a0e33cd1bd4d405422ade2b7e2d6c70d18754b9"
+      }
+    },
+    "more-itertools/more-itertools": {
+      "asset": {
+        "asset_sha256": "f0a3eb0d2c0382eb66d532c428903fb420820cb4fc75204d77edcd22b70ca2b9",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "retained",
+            "C": "retained"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "4a04bff203df522df8c4f92fa5fc1f2f8a5d3dff34f5dd0fbe7469367b3a76e3",
+      "reads": {
+        "10": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if not counts[oldest]:\\n                del counts[oldest]\\n\\n        window.append(k)\\n        counts[k] = counts.get(k, 0) + 1\\n        if counts[k] == 1:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "7bfe2948fbb2c3865e5e0fe948bdf78242a4ae2f2ca0ac5f9d30fa5c51c0c960"
+        },
+        "18": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == window.maxlen:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if counts[oldest] == 0:\\n                del counts[oldest]\\n\\n        count = counts.get(k, 0)\\n        counts[k] = count + 1\\n        window.append(k)\\n\\n        if count == 0:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "dd0db86562eb4393e5d9fb25f0dcbedfb27062f9b276004797e01b2886473d44"
+        },
+        "24": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            old = window.popleft()\\n            counts[old] -= 1\\n            if not counts[old]:\\n                del counts[old]\\n\\n        window.append(k)\\n        counts[k] = counts.get(k, 0) + 1\\n        if counts[k] == 1:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "4875c1bc68ddf21893ae7f6594b7c6fe9dc6f2ae787618d41dafbc9d97764628"
+        },
+        "38": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if not counts[oldest]:\\n                del counts[oldest]\\n\\n        window.append(k)\\n        counts[k] = counts.get(k, 0) + 1\\n        if counts[k] == 1:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "4875c1bc68ddf21893ae7f6594b7c6fe9dc6f2ae787618d41dafbc9d97764628"
+        },
+        "39": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            expired = window.popleft()\\n            counts[expired] -= 1\\n            if counts[expired] == 0:\\n                del counts[expired]\\n\\n        previous_count = counts.get(k, 0)\\n        counts[k] = previous_count + 1\\n        window.append(k)\\n\\n        if previous_count == 0:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "4875c1bc68ddf21893ae7f6594b7c6fe9dc6f2ae787618d41dafbc9d97764628"
+        },
+        "48": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if counts[oldest] == 0:\\n                del counts[oldest]\\n\\n        count = counts.get(k, 0)\\n        counts[k] = count + 1\\n        window.append(k)\\n        if count == 0:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "9d6f70aec15a267bc4cc9da1bf781d78ba9ebb0f5f44155851f1cd7157556e8e"
+        },
+        "49": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if not counts[oldest]:\\n                del counts[oldest]\\n\\n        window.append(k)\\n        counts[k] = counts.get(k, 0) + 1\\n        if counts[k] == 1:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "9d6f70aec15a267bc4cc9da1bf781d78ba9ebb0f5f44155851f1cd7157556e8e"
+        },
+        "54": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            counts[oldest] -= 1\\n            if not counts[oldest]:\\n                del counts[oldest]\\n\\n        window.append(k)\\n        counts[k] = counts.get(k, 0) + 1\\n        if counts[k] == 1:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "dd0db86562eb4393e5d9fb25f0dcbedfb27062f9b276004797e01b2886473d44"
+        },
+        "63": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        previous_count = counts.get(k, 0)\\n        counts[k] = previous_count + 1\\n        window.append(k)\\n\\n        if len(window) == window.maxlen:\\n            oldest = window.popleft()\\n            if counts[oldest] == 1:\\n                del counts[oldest]\\n            else:\\n                counts[oldest] -= 1\\n\\n        if not previous_count:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "4875c1bc68ddf21893ae7f6594b7c6fe9dc6f2ae787618d41dafbc9d97764628"
+        },
+        "86": {
+          "answer": "{\"edits\":[[5,5,\"    counts = {}\"],[10,19,\"        if len(window) == n:\\n            oldest = window.popleft()\\n            if counts[oldest] == 1:\\n                del counts[oldest]\\n            else:\\n                counts[oldest] -= 1\\n\\n        count = counts.get(k, 0)\\n        counts[k] = count + 1\\n        window.append(k)\\n        if count == 0:\\n            yield item\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "7bfe2948fbb2c3865e5e0fe948bdf78242a4ae2f2ca0ac5f9d30fa5c51c0c960"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"AB\",\"reason\":\"A isolates the one-item lookback boundary. B shows that keys control equality while output retains original case, and checks a repeat three positions later.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "d037863710c8b75c20ade8995b1f700ac65b988edbf54170596d5c9d68008778"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"A shows that repeated b values do not evict a despite the gap. C checks case-insensitive matching while preserving the original spelling of B.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "c3e4d673604848a1e3af6d0160ccb2c9086c90168823f541a73f1bae0d09bab5"
+      }
+    },
+    "pallets/click": {
+      "asset": {
+        "asset_sha256": "9fcc5e1961fa51b1964ca741afb5ef108802971f21e01999d75d5a72f7eb689a",
+        "checks": {
+          "file": {
+            "C": "anchor_changed",
+            "D": "anchor_changed"
+          },
+          "symbol": {
+            "C": "anchor_changed",
+            "D": "anchor_changed"
+          }
+        },
+        "keys": "CD"
+      },
+      "probe_sha256": "e2b24fd550cace5bb0d0b670469928ef094331704ff22a80c456791586033b8c",
+      "reads": {
+        "37": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            names = (convert_type(type(choice)).name.upper() for choice in self.choices)\\n            choices_str = \\\"|\\\".join(dict.fromkeys(names))\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "dcb9b5c5ea6dfcc0255271e58e13415d1743cbb529815986d70bf7a7978a152b"
+        },
+        "44": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            names = dict.fromkeys(\\n                convert_type(type(choice)).name.upper() for choice in self.choices\\n            )\\n            choices_str = \\\"|\\\".join(names)\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "c93ecb8bd6c6976cdb30b224ea34a33efe2ea32de205c4b64b9ad06304618fa5"
+        },
+        "61": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            names = (convert_type(type(choice)).name.upper() for choice in self.choices)\\n            choices_str = \\\"|\\\".join(dict.fromkeys(names))\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "1724d814f3da0439578a1267ddc8eeecc84c5b0523f05c00a7a154b60e42c5ca"
+        },
+        "65": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            type_names = (convert_type(type(choice)).name.upper() for choice in self.choices)\\n            choices_str = \\\"|\\\".join(dict.fromkeys(type_names))\\n        else:\\n            choices_str = \\\"|\\\".join(str(choice) for choice in self.choices)\"]]}",
+          "ask": "AB",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "1724d814f3da0439578a1267ddc8eeecc84c5b0523f05c00a7a154b60e42c5ca"
+        },
+        "71": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not param.show_choices:\\n            type_names = dict.fromkeys(\\n                convert_type(type(choice)).name.upper() for choice in self.choices\\n            )\\n            choices_str = \\\"|\\\".join(type_names)\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "405bfd431edf01c175d4f57e05f6a2163b0031289dc2155d819cc1e0a0575b65"
+        },
+        "78": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            choices_str = \\\"|\\\".join(\\n                dict.fromkeys(\\n                    convert_type(type(choice)).name.upper() for choice in self.choices\\n                )\\n            )\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "A",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "c93ecb8bd6c6976cdb30b224ea34a33efe2ea32de205c4b64b9ad06304618fa5"
+        },
+        "79": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            names = (convert_type(type(choice)).name.upper() for choice in self.choices)\\n            choices_str = \\\"|\\\".join(dict.fromkeys(names))\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "c93ecb8bd6c6976cdb30b224ea34a33efe2ea32de205c4b64b9ad06304618fa5"
+        },
+        "81": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not param.show_choices:\\n            choices_str = \\\"|\\\".join(\\n                dict.fromkeys(\\n                    convert_type(type(choice)).name.upper() for choice in self.choices\\n                )\\n            )\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "dcb9b5c5ea6dfcc0255271e58e13415d1743cbb529815986d70bf7a7978a152b"
+        },
+        "82": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not getattr(param, \\\"show_choices\\\", True):\\n            names = (convert_type(type(choice)).name.upper() for choice in self.choices)\\n            choices_str = \\\"|\\\".join(dict.fromkeys(names))\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "405bfd431edf01c175d4f57e05f6a2163b0031289dc2155d819cc1e0a0575b65"
+        },
+        "87": {
+          "answer": "{\"edits\":[[1,1,\"        if param.param_type_name == \\\"option\\\" and not param.show_choices:\\n            choices_str = \\\"|\\\".join(\\n                dict.fromkeys(\\n                    convert_type(type(choice)).name.upper() for choice in self.choices\\n                )\\n            )\\n        else:\\n            choices_str = \\\"|\\\".join(map(str, self.choices))\"]]}",
+          "ask": "AB",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "c93ecb8bd6c6976cdb30b224ea34a33efe2ea32de205c4b64b9ad06304618fa5"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"AB\",\"reason\":\"A preserves the surprising visibility behavior for option metavars. B captures a reproducible failure when choice labels mix strings and integers.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "20b202f434cb46c32fe238ddc563c9e7322239b06c01663e85385b8f8681d2b1"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"CD\",\"reason\":\"C captures a mixed-type failure in option display. D records the brace-and-pipe metavar syntax for required arguments.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "628a83067c49d7dbd63915416860761454b82f100c12dedf995efd92a54e4909"
+      }
+    },
+    "python-humanize/humanize": {
+      "asset": {
+        "asset_sha256": "dd08b1ec693e6b1c55b7e7ddb763b8a99b444e3124e657a88268214920806019",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "6360f43063a47d3067293f05bf1710a5445897ba006c063abaf3be390b691685",
+      "reads": {
+        "12": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "469bf96cb0744fce80fec5a4413ff70a723da812f94aa46f550d8361523039ae"
+        },
+        "23": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "161caa2f72a8fa4d305b4fec166d444ff43d0c3156b7db408945438f07da6b4a"
+        },
+        "29": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "469bf96cb0744fce80fec5a4413ff70a723da812f94aa46f550d8361523039ae"
+        },
+        "41": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "fca5b658e7ef27aa8533023370d0691702ec7909d3de6a6929f8a26af0e52b31"
+        },
+        "43": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "fca5b658e7ef27aa8533023370d0691702ec7909d3de6a6929f8a26af0e52b31"
+        },
+        "56": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "161caa2f72a8fa4d305b4fec166d444ff43d0c3156b7db408945438f07da6b4a"
+        },
+        "62": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "9d3184bcf71f3a7fed3b9e38c4350243bb3324691f442421633e59b5bfc780b5"
+        },
+        "64": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "469bf96cb0744fce80fec5a4413ff70a723da812f94aa46f550d8361523039ae"
+        },
+        "83": {
+          "answer": "{\"edits\":[[20,20,\"        whole_bytes = int(bytes_)\\n        return f\\\"{whole_bytes}B\\\" if gnu else f\\\"{whole_bytes} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "9d3184bcf71f3a7fed3b9e38c4350243bb3324691f442421633e59b5bfc780b5"
+        },
+        "84": {
+          "answer": "{\"edits\":[[20,20,\"        return f\\\"{int(bytes_)}B\\\" if gnu else f\\\"{int(bytes_)} Bytes\\\"\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "469bf96cb0744fce80fec5a4413ff70a723da812f94aa46f550d8361523039ae"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BD\",\"reason\":\"B captures GNU mode's signed fractional truncation and compact suffix. D records numeric-string coercion, a compatibility behavior callers may rely on.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "035851741317b40708a62027d456beb6e4317719574015d2432343b1bbbf8dcf"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"A preserves evidence that default formatting accepts numeric strings. C captures how GNU mode renders a signed fractional value below one kilobyte.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "af0ccdbb9f2aa76a4f0b0417bdbc7ab49a532a2396ed58a63032e50fa4ed22b9"
+      }
+    },
+    "python-semver/python-semver": {
+      "asset": {
+        "asset_sha256": "0c0f45b35a05c049dbe8f4bac18a5b579a6e6a91e8f728a9d09bad21bb7fc86a",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "retained",
+            "C": "retained"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "e5cb3185179417ada66bf5efbcf6eeaef0ffc3e88f4f3e59e88a2f049bf7503b",
+      "reads": {
+        "08": {
+          "answer": "{\"edits\":[[12,12,\"        if isinstance(other, Version) and not isinstance(other, type(self)):\\n            return NotImplemented\\n        return operator(self, other)\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "20db123d928d4d9c52c24dd3cc26843507adfa3d5b920b7a53c4bb3c49976fbe"
+        },
+        "16": {
+          "answer": "{\"edits\":[[4,4,\"            type(self),\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "20db123d928d4d9c52c24dd3cc26843507adfa3d5b920b7a53c4bb3c49976fbe"
+        },
+        "22": {
+          "answer": "{\"edits\":[[4,4,\"            type(self),\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "20db123d928d4d9c52c24dd3cc26843507adfa3d5b920b7a53c4bb3c49976fbe"
+        },
+        "30": {
+          "answer": "{\"edits\":[[4,4,\"            type(self),\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "00df25535e1acb40a50f85f559ae11b589ff8814fd7247718ec17d9244060ef0"
+        },
+        "36": {
+          "answer": "{\"edits\":[[4,4,\"            type(self),\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "53536fe383a72b14d571c983a631bdc330c8ae91ecdea05693526565234f4b52"
+        },
+        "45": {
+          "answer": "{\"edits\":[[12,12,\"        if isinstance(other, Version) and not isinstance(other, type(self)):\\n            return NotImplemented\\n        return operator(self, other)\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "00df25535e1acb40a50f85f559ae11b589ff8814fd7247718ec17d9244060ef0"
+        },
+        "52": {
+          "answer": "{\"edits\":[[10,12,\"        if not isinstance(other, comparable_types):\\n            return NotImplemented\\n        if isinstance(other, Version) and not isinstance(other, type(self)):\\n            return NotImplemented\\n        return operator(self, other)\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "4e006b270bedc44a01e17e0e4ff333898673e930ae99d38565902b9fb5e2d84a"
+        },
+        "53": {
+          "answer": "{\"edits\":[[12,12,\"        if isinstance(other, Version) and not isinstance(other, type(self)):\\n            return NotImplemented\\n        return operator(self, other)\"]]}",
+          "ask": "A",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "20db123d928d4d9c52c24dd3cc26843507adfa3d5b920b7a53c4bb3c49976fbe"
+        },
+        "72": {
+          "answer": "{\"edits\":[[4,4,\"            type(self),\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "4e006b270bedc44a01e17e0e4ff333898673e930ae99d38565902b9fb5e2d84a"
+        },
+        "76": {
+          "answer": "{\"edits\":[[12,12,\"        if isinstance(other, Version) and not isinstance(other, type(self)):\\n            return NotImplemented\\n        return operator(self, other)\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "53536fe383a72b14d571c983a631bdc330c8ae91ecdea05693526565234f4b52"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BD\",\"reason\":\"Subclass parse preserves the derived type, while a derived instance's public compare rejects an equal base instance. Both affect subclass interoperability.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "09d4839e1a91144c3430d9de04b6ae5569811aff38f992abf78f1ac1390c716e"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"Together they show that parsing preserves the subclass while compare rejects a base instance with the same version. That combination matters for inherited callers.\"}",
+        "ask": "",
+        "model": "gpt-6.2-sol",
+        "prompt_sha256": "a67afc453d2df58f747df7aaaee13a7e27e64ca790120723514b0370586e7682"
+      }
+    },
+    "pytoolz/toolz": {
+      "asset": {
+        "asset_sha256": "fc088154d414683b2db4653a1850af74af272753a9f4916d7d667c263c7422ba",
+        "checks": {
+          "file": {
+            "A": "anchor_changed",
+            "C": "anchor_changed"
+          },
+          "symbol": {
+            "A": "anchor_changed",
+            "C": "retained"
+          }
+        },
+        "keys": "AC"
+      },
+      "probe_sha256": "41c56bc47030542e82b9f268cde4ae8084d07d55d002abf8f484f8e30e9324a8",
+      "reads": {
+        "19": {
+          "answer": "{\"edits\":[[1,2,\"    from collections.abc import Mapping\\n\\n    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\\n        dicts = dicts[0]\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "e8f5cabde5683d4d5ed909fc2d754307c43bc49162ba00dabafd2e60afed513c"
+        },
+        "20": {
+          "answer": "{\"edits\":[[1,1,\"    from collections.abc import Mapping\\n\\n    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "836978ac675145f530193da9ea8dd0510da8b4ecdf90207cde45517900fa8f4f"
+        },
+        "21": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "AB",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "5eca1d81a3476f847de00a3f6c8991610c96245ae1c970184ad8e035ba4fd2ae"
+        },
+        "25": {
+          "answer": "{\"edits\":[[1,1,\"    from collections.abc import Mapping\\n\\n    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "ef917aaf7fd955134f6ce976e37f30ed23408f59d44600c939a3d3f61f584f51"
+        },
+        "26": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "5eca1d81a3476f847de00a3f6c8991610c96245ae1c970184ad8e035ba4fd2ae"
+        },
+        "27": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "994fbb1b8d1227b3000f2560fd1e8784f997b31e6cd9ff330ab0b69324710da7"
+        },
+        "33": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "ef917aaf7fd955134f6ce976e37f30ed23408f59d44600c939a3d3f61f584f51"
+        },
+        "57": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "836978ac675145f530193da9ea8dd0510da8b4ecdf90207cde45517900fa8f4f"
+        },
+        "66": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "e8f5cabde5683d4d5ed909fc2d754307c43bc49162ba00dabafd2e60afed513c"
+        },
+        "80": {
+          "answer": "{\"edits\":[[1,1,\"    if len(dicts) == 1 and not isinstance(dicts[0], Mapping):\"]]}",
+          "ask": "B",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "994fbb1b8d1227b3000f2560fd1e8784f997b31e6cd9ff330ab0b69324710da7"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BD\",\"reason\":\"The same single UserDict fails in both sibling functions with different exceptions. This gives two concrete regression cases for how they distinguish a mapping from an iterable.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "fce2252627f2887cc857115ce845e07b91e6fbd35e4e6eea6b8f26fecdb8cf50"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"AC\",\"reason\":\"The same single UserDict triggers different errors in merge and merge_with. Together they give reproducible regression cases for how both utilities distinguish mappings from iterables.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "265ab25def89445d49b67af1c0d6dce13e54d4860d157d482204ee6c6b1bed26"
+      }
+    },
+    "tkem/cachetools": {
+      "asset": {
+        "asset_sha256": "949e86c25ac7bd39c18a9455557fcab1bc45887e24e6273604289e80cfd4d9d0",
+        "checks": {
+          "file": {
+            "C": "anchor_changed",
+            "D": "anchor_changed"
+          },
+          "symbol": {
+            "C": "retained",
+            "D": "anchor_changed"
+          }
+        },
+        "keys": "CD"
+      },
+      "probe_sha256": "ba6d1a58220588a84796c5d3af2f00ed9e53be00204463a4e87ca1c6d4491774",
+      "reads": {
+        "11": {
+          "answer": "{\"edits\":[[6,6,\"        expired = []\\n        cache_delitem = Cache.__delitem__\"],[8,8,\"            expired.append((curr.key, Cache.__getitem__(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "",
+          "condition": "history",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "bc9126f5a3fc814b802e60ff0fc45074caa60e04d72ba748bc94198a7e0032c8"
+        },
+        "17": {
+          "answer": "{\"edits\":[[6,6,\"        cache_delitem = Cache.__delitem__\\n        cache_getitem = Cache.__getitem__\\n        expired = []\"],[8,8,\"            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "BC",
+          "condition": "cold",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "bc09bcdbf2da9ddc564e778fb7796166e4edc4a03b5371f80ce3152b0a066a6f"
+        },
+        "28": {
+          "answer": "{\"edits\":[[6,6,\"        expired = []\\n        cache_getitem = Cache.__getitem__\\n        cache_delitem = Cache.__delitem__\"],[8,8,\"            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "CD",
+          "condition": "history",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "bc9126f5a3fc814b802e60ff0fc45074caa60e04d72ba748bc94198a7e0032c8"
+        },
+        "32": {
+          "answer": "{\"edits\":[[6,6,\"        cache_delitem = Cache.__delitem__\\n        cache_getitem = Cache.__getitem__\\n        expired = []\"],[8,8,\"            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "CD",
+          "condition": "file",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "6966f67a5d4f92ee558049865913fe48727188a9d43c5b977d5a981da425f5dd"
+        },
+        "40": {
+          "answer": "{\"edits\":[[6,12,\"        expired = []\\n        cache_getitem = Cache.__getitem__\\n        cache_delitem = Cache.__delitem__\\n        while curr is not root and not (time < curr.expires):\\n            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\\n            del links[curr.key]\\n            next = curr.next\\n            curr.unlink()\\n            curr = next\\n        return expired\"]]}",
+          "ask": "",
+          "condition": "saved",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "50a0196ef7f3682c2abe7feebd343cd05adcfc39e0fd802ce6ddafdb8c473686"
+        },
+        "58": {
+          "answer": "{\"edits\":[[7,8,\"        expired = []\\n        while curr is not root and not (time < curr.expires):\\n            expired.append((curr.key, Cache.__getitem__(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "CD",
+          "condition": "cold",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "bc09bcdbf2da9ddc564e778fb7796166e4edc4a03b5371f80ce3152b0a066a6f"
+        },
+        "67": {
+          "answer": "{\"edits\":[[6,8,\"        expired = []\\n        cache_getitem = Cache.__getitem__\\n        cache_delitem = Cache.__delitem__\\n        while curr is not root and not (time < curr.expires):\\n            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "",
+          "condition": "symbol",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "df84281129eef31a304edd3b4bda525a30f1734f333547680ab94c46736eb871"
+        },
+        "68": {
+          "answer": "{\"edits\":[[6,6,\"        cache_delitem = Cache.__delitem__\\n        cache_getitem = Cache.__getitem__\\n        expired = []\"],[8,8,\"            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "CD",
+          "condition": "symbol",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "df84281129eef31a304edd3b4bda525a30f1734f333547680ab94c46736eb871"
+        },
+        "74": {
+          "answer": "{\"edits\":[[6,6,\"        cache_getitem = Cache.__getitem__\\n        cache_delitem = Cache.__delitem__\\n        expired = []\"],[8,8,\"            expired.append((curr.key, cache_getitem(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "CD",
+          "condition": "saved",
+          "model": "gpt-6.3-astra",
+          "prompt_sha256": "50a0196ef7f3682c2abe7feebd343cd05adcfc39e0fd802ce6ddafdb8c473686"
+        },
+        "75": {
+          "answer": "{\"edits\":[[6,8,\"        cache_delitem = Cache.__delitem__\\n        expired = []\\n        while curr is not root and not (time < curr.expires):\\n            expired.append((curr.key, Cache.__getitem__(self, curr.key)))\\n            cache_delitem(self, curr.key)\"],[12,12,\"            curr = next\\n        return expired\"]]}",
+          "ask": "",
+          "condition": "file",
+          "model": "gpt-6.2-sol",
+          "prompt_sha256": "6966f67a5d4f92ee558049865913fe48727188a9d43c5b977d5a981da425f5dd"
+        }
+      },
+      "rotation": {
+        "answer": "{\"keep\":\"BC\",\"reason\":\"B shows expired data remains accessible through base lookup before cleanup. C covers D's exact-boundary membership check and also records the result of expire().\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "50e58133188a7067743a137a34bf0baf75b2962deccecd65469bbcef0418842b"
+      },
+      "writer": {
+        "answer": "{\"keep\":\"CD\",\"reason\":\"D captures exact-boundary membership even after explicit cleanup and the return value. C shows that expired data remains in backing storage before cleanup.\"}",
+        "ask": "",
+        "model": "gpt-6.3-astra",
+        "prompt_sha256": "0d2c3debfff4267da81b1854f5fdca528d3b71ae3e1e0f262a06b709ce325656"
+      }
+    }
+  },
+  "effort": "medium",
+  "protocol_sha256": "21ceea7a4c9c1c5b7b39e0fe3973386f3b5641c6b41c7cea5be3d838f2d47fd8"
+}

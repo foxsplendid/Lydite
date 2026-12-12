@@ -6,9 +6,11 @@ Lydite focuses on deterministic, local-first, anchor-verified memory for AI codi
 
 The prototype adds structural anchors, recoverable task folds and skill compilation with signed source evidence. The research verifier now accepts only exact scalar configuration facts. These changes have separate [verification instructions](docs/DEVELOPMENT.md) and have not shipped in the release below.
 
-- Compare obsolete guidance and unnecessary retests on held-out histories from different repositories.
-- Evaluate autonomous writing and same-reader controls with independent task tests. Record total model and tool costs separately from the memory excerpt cap.
-- Repeat with different readers and review the coverage of each procedure's verification command before making transfer claims.
+The [eight-repository pilot](eval/repairs/README.md) reached 80/80 repairs across five conditions. Both readers also solved every cold-start task. Function anchors preserved more accurate observations than file anchors, but the trial showed no savings in total probe requests or estimated text cost.
+
+- Test new histories where diagnosis requires finding the faulty code and checking a dependent module. Keep the same-reader controls and measure cost across several handoffs.
+- Compare host-selected checkpoints with autonomous exploration and writing. Measure which saved observations address actual reader demand.
+- Test dependency-aware rechecks on unseen paths. Review the coverage of each procedure's verification command before making transfer claims.
 
 ## Shipped in `v0.1.0`
 

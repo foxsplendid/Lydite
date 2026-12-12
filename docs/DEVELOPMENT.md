@@ -74,3 +74,5 @@ All five readers scored 5/5, including the cold start. Summed across the five ca
 ### Runtime handoff experiments
 
 The [three-release pilot](../eval/handoff/README.md) replays two rounds of note selection and two reader models' allowlist edits against real vendored functions. It also includes a separate CPython test of stale failure records when runtime data changes. The additional commands require local wheels or interpreters and run outside the default test suite.
+
+The [public repair pilot](../eval/repairs/README.md) adds eight pinned repositories, two readers and five conditions. Run `python -B -m eval.repairs replay "$REPOS" --full` with the local Git mirrors described there. The optional upstream regression check needs a separate test environment. The [call dependency diagnostic](../eval/repairs/README.md#when-entry-points-stay-unchanged) uses disposable workers and leaves normal capture behavior unchanged.
