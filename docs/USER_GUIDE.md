@@ -89,6 +89,45 @@ python -m lydite fold frame --project my-repo --task-id pool --max-tokens 600
 
 The MCP equivalents are `fold_context` and `get_continuation_frame`. The host decides when to fold and how to release the old context. Retry an interrupted request with the same key and payload. Use a new key for new observations. The frame includes unreviewed progress and can flag contested entries. Recheck a failure marked for retesting before relying on it. The estimated token cap covers the text block. If the host also injects `structuredContent`, it incurs additional cost.
 
+### Plan a fold
+
+Use the read-only MCP tool `plan_fold` or `python -m lydite fold plan -` before a checkpoint. The CLI reads the same JSON from stdin. For a registered project with a `pool.acquire` function in `pool.py` (selector `acquire`), an example request is
+
+```json
+{
+  "project": "my-repo",
+  "capacity": 2,
+  "retained_ids": [],
+  "candidate_entries": [
+    {
+      "kind": "fact", "name": "pool_timeout", "origin": "tool_verified",
+      "text": "In release 2.1, acquire rejected a zero timeout.",
+      "anchors": [{"anchor_kind": "symbol_ast", "rel_path": "pool.py", "selector": ["acquire"]}]
+    }
+  ]
+}
+```
+
+1. Pass up to 40 current observations in priority order and up to 20 previous draft IDs from this project. Only the IDs supplied by the host compete for retention. The shared capacity is 0–20 slots. It controls the host's selection across checkpoints and does not limit database size or the length of a continuation frame.
+2. Inspect `candidates` and `prior` for the reason per input. The planner handles directly anchored, unlinked `tool_verified` facts and states. It leaves other eligible proposals to manual selection. It checks each supplied draft's saved evidence against the workspace. Unknown and changed evidence both prevent reuse. A new observation can replace an older one in the same named slot. Conflicting current observations require review. The planner spreads slots across source files, taking current observations before carried ones at the same rank and preserving input order within each group.
+3. Pass the original items at the zero-based `selected_indices` to `fold_context` as `candidate_entries`. Keep the returned `retained_ids` separately and combine them with successfully written draft IDs for the next planning call. The planner never writes, deletes or promotes an entry. Replan if the workspace changes before the initial write. For a retry, use the exact original checkpoint payload.
+
+When an identical claim has changed evidence, `needs_new_evidence` warns that the existing draft still has its original anchors. Check the behavior again. If the result is specific to a different version, include that measured version in the new statement and keep the same slot name. An arbitrary change to the wording provides no evidence.
+
+### Bind runtime dependencies
+
+Run the manifest helper in the interpreter that actually runs the workload. From the checkout, this command prints JSON to stdout without installing or importing the named distribution.
+
+```sh
+python -B -m lydite.runtime_manifest --package packaging --point U+1C8A
+```
+
+With a different interpreter, run `"$TARGET_PYTHON" -I -B /path/to/lydite/runtime_manifest.py` with the same options. Isolated mode excludes user site packages. The manifest includes Python and Unicode versions, only the requested distribution versions and the requested character categories. Package keys use lowercase names with runs of dots, underscores and hyphens normalized to a hyphen. A missing distribution gives `null`. Invalid input or malformed version metadata fails the command.
+
+Have the host refresh a dedicated file such as `runtime.json` in the registered project before observation and again before reuse. Publish only a complete successful result. If refresh fails, suspend reuse and rerun the affected checks. The kernel reads the supplied files and cannot detect that the host left a stale manifest in place.
+
+For a function that relies on the installed distribution, add `{"anchor_kind":"config_key","rel_path":"runtime.json","selector":["packages","packaging"]}` alongside its function anchor. Bind ordinary settings directly in their source files. For text handling, `["unicode"]` detects any Unicode version change. A narrower key such as `["categories","U+1C8A"]` covers category changes only. Choose the narrower key only when it captures the relevant dependency. A case mapping can change without a category change. See the [measured trade-off](../eval/handoff/README.md#runtime-data-and-stale-failures).
+
 ### Export or compile a skill
 
 `export-skill` packages a confirmed procedure. For corroboration, use `verify-skill ID --task-id TASK --episode-root SOURCE` on a trusted repository. SOURCE identifies a captured session in this project or a matching task's fold episode with an explicit session. The runner executes the procedure's declared verification command. An explicit `--check-cmd` must match that normalized command. Check its target and coverage before running it.

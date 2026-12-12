@@ -184,6 +184,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `get_entry` — 读取单条记忆完整血缘、文件锚点与受控证据片段。
 - `propose_entries` — 提交 `draft` 草稿或 AGM `retract` 撤回提议（强制前置脱敏、来源钳位与锚点哈希）。
 - `record_outcome` — 记录已确认流程的 `used` / `helped` / `failed` 实战反馈。
+- `plan_fold` — [按容量筛选观察结果](docs/USER_GUIDE.md#plan-a-fold)，只读复核旧草稿的证据，逐项说明取舍。
 - `fold_context` — 保存检查点、折叠片段、候选草稿和带证据的失败记录。
 - `get_continuation_frame` — 返回有预算上限的接续正文，另附结构化诊断。
 

@@ -18,11 +18,15 @@ SYMBOLS = {"re": "fullmatch", "string": "capwords"}
 def _probe() -> None:
     import re
     import string
-    import unicodedata
+
+    # The isolated worker has no project path or site packages.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from lydite.runtime_manifest import build_manifest
 
     calls = {"re": lambda s: bool(re.fullmatch(r"\w+", s)), "string": lambda s: string.capwords(s) != s}
     modules = {m.__name__: Path(m.__file__).read_bytes().decode("utf-8") for m in (re, string)}
-    runtime = {"python": sys.version.split()[0], "unicode": unicodedata.unidata_version}
+    # Category is independent metadata. A case mapping can change within a category.
+    runtime = build_manifest(points=POINTS)
     results = {name: {f"U+{p:04X}": check(chr(p)) for p in POINTS} for name, check in calls.items()}
     print(json.dumps({"runtime": runtime, "modules": modules, "observations": results}))
 
@@ -72,22 +76,24 @@ def compare(before: Path, after: Path) -> dict:
             rel = module + ".py"
             function = {"anchor_kind": "symbol_ast", "rel_path": rel, "selector": [symbol]}
             data = {"anchor_kind": "config_key", "rel_path": "runtime.json", "selector": ["unicode"]}
-            policies = {
-                "file": [{"anchor_kind": "file_blob", "rel_path": rel}],
-                "symbol": [function],
-                "symbol_unicode": [function, data],
-            }
             goal = "matches a word" if module == "re" else "changes case"
             failures = {f"{module}.{symbol} {goal} for {code}": code
                         for code, result in source["observations"][module].items() if not result}
-            for policy, anchors in policies.items():
+            policies = {"file": [], "symbol": [], "symbol_unicode": [], "symbol_category": []}
+            for name, code in failures.items():
+                failure = {"hypothesis": name, "failure_evidence": "Probe returned false."}
+                category = {**data, "selector": ["categories", code]}
+                policies["file"].append({**failure, "anchors": [{"anchor_kind": "file_blob", "rel_path": rel}]})
+                policies["symbol"].append({**failure, "anchors": [function]})
+                policies["symbol_unicode"].append({**failure, "anchors": [function, data]})
+                policies["symbol_category"].append({**failure, "anchors": [function, category]})
+            for policy, dead_ends in policies.items():
                 task = f"{module}-{policy}"
                 tasks[task] = (module, policy, failures)
                 call(home, "fold_context", {
                     "project": "unicode", "task_id": task, "fold_key": task, "session": "probe",
                     "boundary_kind": "dead_end_abandoned", "summary": "Observed text handling.",
-                    "dead_ends": [{"hypothesis": name, "failure_evidence": "Probe returned false.",
-                                   "anchors": anchors} for name in failures],
+                    "dead_ends": dead_ends,
                 })
 
         target = _observe(after, updated)

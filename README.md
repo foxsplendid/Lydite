@@ -184,6 +184,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `get_entry` — Full provenance, anchors, links, and bounded source excerpts for one entry ID.
 - `propose_entries` — Propose `draft` entries or AGM `retract` actions (enforces redaction, origin clamping, and anchor hashing).
 - `record_outcome` — Log `used` / `helped` / `failed` execution feedback on confirmed procedures.
+- `plan_fold` — [Choose observations within a slot limit](docs/USER_GUIDE.md#plan-a-fold) and recheck earlier draft evidence without writing to memory.
 - `fold_context` — Save a checkpoint, episode, draft proposals and grounded failed attempts.
 - `get_continuation_frame` — Return bounded handoff text and separate structured diagnostics.
 

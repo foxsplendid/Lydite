@@ -10,7 +10,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from lydite import __version__, briefing, folding, store, transcripts
+from lydite import __version__, briefing, fold_plan, folding, store, transcripts
 from lydite import entry_schema as ES
 
 VERSION = __version__
@@ -77,6 +77,10 @@ _ENTRY_ITEM_INPUT_SCHEMA = {
         },
         "anchors": {
             "type": "array",
+            "description": (
+                "Bind each observation to its actual dependencies. Pair a symbol with config_key selectors "
+                "for relevant package versions or runtime data in a host-refreshed manifest."
+            ),
             "items": {
                 "type": "object",
                 "properties": {
@@ -354,6 +358,40 @@ TOOLS = [
             ],
         },
         "annotations": {"title": "Record Procedure/Entry Outcome", **_OUTCOME_ANNOTATIONS},
+    },
+    {
+        "name": "plan_fold",
+        "description": (
+            "Read-only slot planning for direct tool_verified facts and states. Give current observations "
+            "in priority order and optional prior draft IDs. Recheck stored anchors, flag conflicts and "
+            "spread slots across source files. Submit only selected_indices from the original candidate_entries "
+            "to fold_context. Carry retained_ids separately. For needs_new_evidence, rerun the check and "
+            "state its measured version in a new claim. No write, approval or evidence refresh."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "project": {"type": "string"},
+                "capacity": {"type": "integer", "minimum": 0, "maximum": folding.MAX_CANDIDATES_PER_FOLD},
+                "candidate_entries": {"type": "array", "maxItems": fold_plan.MAX_INPUTS,
+                                      "items": _ENTRY_ITEM_INPUT_SCHEMA},
+                "retained_ids": {"type": "array", "maxItems": folding.MAX_CANDIDATES_PER_FOLD,
+                                 "uniqueItems": True, "items": {"type": "string"}},
+            },
+            "required": ["project", "capacity"],
+        },
+        "outputSchema": {
+            "type": "object",
+            "properties": {
+                "capacity": {"type": "integer"},
+                "selected_indices": {"type": "array", "items": {"type": "integer"}},
+                "retained_ids": {"type": "array", "items": {"type": "string"}},
+                "candidates": {"type": "array", "items": {"type": "object"}},
+                "prior": {"type": "array", "items": {"type": "object"}},
+            },
+            "required": ["capacity", "selected_indices", "retained_ids", "candidates", "prior"],
+        },
+        "annotations": {"title": "Plan Fold Candidates", **_READ_ONLY_ANNOTATIONS},
     },
     {
         "name": "fold_context",
@@ -727,6 +765,9 @@ class MCPServer:
         session = self._effective_session(meta) or body_session or ""
         return store.record_outcome(self._root(), entry_id, outcome, session=session)
 
+    def _tool_plan_fold(self, args: dict, _meta: dict) -> dict:
+        return fold_plan.plan_fold(self._root(), args)
+
     def _tool_fold_context(self, args: dict, meta: dict) -> dict:
         raw_max = args.get("max_tokens", folding.DEFAULT_MAX_CONTINUATION_TOKENS)
         if isinstance(raw_max, bool) or not isinstance(raw_max, int):
@@ -876,6 +917,7 @@ class MCPServer:
                 "get_entry": self._tool_get_entry,
                 "propose_entries": self._tool_propose_entries,
                 "record_outcome": self._tool_record_outcome,
+                "plan_fold": self._tool_plan_fold,
                 "fold_context": self._tool_fold_context,
                 "get_continuation_frame": self._tool_get_continuation_frame,
             }

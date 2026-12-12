@@ -32,7 +32,7 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 - `entry_schema.py`：6 类记忆模型、来源约束、正则脱敏前置与确定性内容哈希 ID。
 - `store.py`：SQLite WAL 读写锁、混合检索（FTS5 `trigram` + BM25 + RRF 向量重排 + 1-hop 图/标签扩展）、查询意图分类、检索置信度评估、跨会话聚合与时间差计算。
 - `anchors.py` & `invalidation.py`：可扩展多粒度结构锚点（Python `ast` 双哈希、`JSON/TOML/严格YAML子集` 键路径、通用多语言符号签名与自定义分析器注册）、`grounding_rev` 证据版本谱系、四值重巩固诊断（`VALID` / `BODY_DRIFT` / `CONTRACT_BROKEN` / `UNKNOWN`）、双时态过期与 `depends_on` 环安全级联。
-- `folding.py`：主动认知折叠检查点（`fold_context`）、有界 `ContinuationFrame` 接续帧生成与带环境锚点自动解封（`RETEST_NEEDED`）的负向死胡同记忆。
+- `fold_plan.py` 提供只读的 `plan_fold`，在宿主指定的容量内筛选直接观察并复核已选草稿。`folding.py` 负责写入检查点（`fold_context`）、生成有预算上限的接续帧，并将证据变化的失败记录标为待重试（`RETEST_NEEDED`）。
 - `compilation.py` 在技能编译前核对来源、证据版本、完整验证命令、签名与会话见证。来自同一会话或正文相同的经历合并计数，签名不能证明两段不同文字在语义上独立。
 - `review.py` 支持快照审阅、交互审阅和编辑器修订。`--auto-verify` 仅允许可从一个配置键重建的数值、布尔值或空值事实，任何不同的自由摘录都需人工审核。
 - `briefing.py`：无锁 `?mode=ro` 会话启动简报生成器。
@@ -43,7 +43,7 @@ Lydite 用确定性的本地内核机制替代黑盒总结：
 
 ## 4. 从一次失败到下一次会话
 
-1. 宿主决定何时调用 `fold_context`，也负责释放旧上下文。折叠先写不可变片段，再写检查点。中断后以原 `fold_key` 和原载荷重试，候选条目与失败记录沿用首次锚点。新一轮观察应换键。
+1. 宿主决定何时调用 `fold_context`，也负责释放旧上下文。写入前可以调用 [`plan_fold`](USER_GUIDE.md#plan-a-fold)，将选中的新观察送去折叠，另行保留通过复核的旧草稿 ID。折叠先写不可变片段，再写检查点。中断后以原 `fold_key` 和原载荷重试。新一轮观察应换键。相同正文仍可能命中旧条目，复测后应在观察中写明实际测试版本。
 2. 新会话通过 `get_continuation_frame` 或 `python -m lydite fold frame --project ID --task-id TASK` 读取摘要、进度及仍有效或待重试的失败记录。保留争议标记。摘要和进度无需人工确认，不能作为已确认事实直接引用。预算只限制接续正文的估算词元数，宿主还需计入额外的结构化字段。
-3. `symbol_ast` 比较 Python 声明和实现，`config_key` 核对具体键值。JS/TS 的 `symbol_sig` 使用第 3 版分析器，旧摘要需重新核验。遇到无法可靠分析的改动，`UNKNOWN` 提示人工复查。即使锚点一致，也仍需核查原陈述与证据的关系。[标准库实测](../eval/handoff/README.md#runtime-data-and-stale-failures)中，函数结构未变，Unicode 数据升级后旧的失败记录却可能失效。此类记录可同时绑定函数和宿主维护的数据版本键。宿主需在复核前刷新版本值，缺少可靠版本来源时应重跑相关样例。
+3. `symbol_ast` 比较 Python 声明和实现，`config_key` 核对具体键值。JS/TS 的 `symbol_sig` 使用第 3 版分析器，旧摘要需重新核验。遇到无法可靠分析的改动，`UNKNOWN` 提示人工复查。[标准库实测](../eval/handoff/README.md#runtime-data-and-stale-failures)中，函数结构未变，Unicode 数据升级后旧的失败记录却可能失效。宿主可运行 [`python -m lydite.runtime_manifest`](USER_GUIDE.md#bind-runtime-dependencies) 取得指定软件包版本和字符类别，再将相关键与函数一起绑定。类别相同也可能改变行为。复核前应刷新清单，依据不足时重跑相关样例。
 4. `export-skill` 可打包已确认流程。`verify-skill` 运行流程中声明的检查，`compile-skill` 默认需要来自两个任务的独立凭证。旧凭证需重新验证。重复正文、同一会话、已隔离会话或自动补出的会话 ID 不能提供新的独立证据。操作示例见[使用指南](USER_GUIDE.md)。

@@ -17,6 +17,7 @@ from lydite import entry_schema as ES
 from lydite import (
     briefing,
     compilation,
+    fold_plan,
     folding,
     gc,
     hooks,
@@ -749,7 +750,7 @@ def _cmd_render_note(args: argparse.Namespace, root: Path) -> int:
 
 def _cmd_fold(args: argparse.Namespace, root: Path) -> int:
     action = args.fold_action
-    if action == "checkpoint":
+    if action in ("checkpoint", "plan"):
         if args.file == "-":
             raw_json = sys.stdin.read()
         else:
@@ -758,6 +759,9 @@ def _cmd_fold(args: argparse.Namespace, root: Path) -> int:
             payload = json.loads(raw_json)
         except json.JSONDecodeError as exc:
             raise ES.EntryValidationError(f"invalid fold JSON payload: {exc}") from exc
+        if action == "plan":
+            _print_json(fold_plan.plan_fold(root, payload))
+            return 0
         res = folding.fold_context(
             root,
             payload,
@@ -1164,6 +1168,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Cognitive context folding: persist checkpoints/dead-ends, emit ContinuationFrame, or resolve tasks",
     )
     fold_sub = p_fold.add_subparsers(dest="fold_action", required=True)
+
+    p_fold_plan = fold_sub.add_parser(
+        "plan", parents=[root_parent], help="Select observations within a slot budget without writing to memory",
+    )
+    p_fold_plan.add_argument("file", help="Path to plan JSON file or '-' for stdin")
 
     p_fold_cp = fold_sub.add_parser(
         "checkpoint",

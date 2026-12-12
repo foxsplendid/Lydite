@@ -58,6 +58,27 @@ Function checks improved over unverified selected notes by five calls for Astra 
 
 The direct AST comparator had privileged access to the current source. It resolved every allowlist decision on these fixtures. Prefer direct checks for such questions. This pilot uses hand-selected cases and restricted edits. Open-ended repairs, independently held-out repository histories, repetitions and end-to-end costs remain untested.
 
+## Planning before a checkpoint
+
+Run the separate [formation replay](formation.py) with the same three wheels.
+
+```sh
+python -B -m eval.handoff.formation "$OLD" "$MID" "$TARGET"
+```
+
+This follow-up uses real `plan_fold`, `fold_context` and `get_entry` calls. Each planning strategy keeps one temporary store across the first two releases. The first checkpoint considers 24 observations. The second receives only the surviving draft IDs and 12 fresh observations. Each selection is limited to 12. Both plans are frozen before the target is inspected. The model choices above remain unchanged.
+
+| Selection | Slots at handoff / 12 | Still correct / 15 | Obsolete | Would reuse after function check | Would retest / 24 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prior writer selections | 12 | 9 | 3 | 5 | 19 |
+| Middle batch only | 12 | 7 | 5 | 5 | 19 |
+| Planner with identical wording for repeat results | 7 | 4 | 3 | 3 | 21 |
+| Planner with the measured release in each claim | 12 | 7 | 5 | 5 | 19 |
+
+All 12 previously selected function anchors changed at the middle release. Five fresh probes (A, E, G, I, K) returned the same answer as before. Reusing their exact text would find earlier draft IDs whose evidence had drifted. The planner reported `needs_new_evidence`. Stating the actual release in the fresh observation kept all five new measurements distinct from the old evidence.
+
+The versioned run matched the middle-batch control. It still retained two fewer correct observations than the original writer. No obsolete result passed function verification on this fixture. Reuse and retest counts are hypothetical skips audited against the full target run. Each plan has a slot cap, with no equal-token or reader performance claim. The prior writer and middle-batch controls used separate stores for their original captures.
+
 ## Runtime data and stale failures
 
 A separate diagnostic uses trusted local CPython installations with standard library source files. Set the three variables below to the executable paths. The two transitions used Python 3.11.15, 3.12.16 and 3.15.2, reporting Unicode versions 14.0.0, 15.0.0 and 17.0.0. Run with a Python 3.11 or 3.12 host.
@@ -74,5 +95,8 @@ python -B -m eval.handoff.behavior "$PY312" "$PY315"
 | File | 8 | 0 | 7 | 11 |
 | Function | 0 | 8 | 18 | 0 |
 | Function and Unicode version | 8 | 0 | 0 | 18 |
+| Function and category of the input character | 8 | 0 | 14 | 4 |
 
-Function structure matched even when the underlying behavior changed. The experiment explicitly supplied and refreshed a `config_key` anchor on the Unicode version in a temporary runtime manifest. Lydite does not infer this dependency. It reopened every prior failure in this condition. Bind behavior-dependent records to maintained evidence and rerun the relevant probes when that evidence is unavailable. These deliberately chosen inputs illustrate a failure mode and cannot estimate its prevalence.
+Function structure matched even when the underlying behavior changed. The host explicitly refreshed a [runtime manifest](../../docs/USER_GUIDE.md#bind-runtime-dependencies) and supplied a `config_key` anchor. The whole Unicode version changed in both transitions, reopening every failure. In a follow-up, each failure was bound to its input character's category instead. This metadata came from `unicodedata.category`, independent of the two calls under test. Two unnecessary retries remained in each transition, all for `string.capwords`.
+
+Lydite does not infer these dependencies. The [same-category counterexample](../../tests/test_handoff_behavior.py) demonstrates a missed behavior change when the category stays fixed. Use narrower keys only when they cover the dependency. Rerun relevant probes if the evidence is insufficient or unavailable. These deliberately chosen inputs illustrate a failure mode and cannot estimate its prevalence.

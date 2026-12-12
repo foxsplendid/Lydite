@@ -399,6 +399,44 @@ def _compute_fold_payload_sha256(
     return hashlib.sha256(_canonical_json(envelope).encode("utf-8")).hexdigest()
 
 
+def validate_fold_candidates(
+    raw_candidates: object, project: str, *, via_mcp: bool, limit: int = MAX_CANDIDATES_PER_FOLD
+) -> list[tuple[dict, dict]]:
+    """Share candidate validation between the read-only planner and the checkpoint writer."""
+    if raw_candidates is None:
+        raw_candidates = []
+    if not isinstance(raw_candidates, list):
+        raise ES.EntryValidationError("candidate_entries must be an array")
+    if len(raw_candidates) > limit:
+        raise ES.EntryValidationError(f"candidate_entries cannot exceed {limit} items per fold")
+
+    candidate_specs: list[tuple[dict, dict]] = []
+    for idx, c_item in enumerate(raw_candidates):
+        if not isinstance(c_item, dict):
+            raise ES.EntryValidationError(f"candidate_entries[{idx}] must be an object")
+        merged_item = dict(c_item)
+        item_proj = merged_item.get("project")
+        if item_proj is None or item_proj == "":
+            merged_item["project"] = project
+        elif _clean_project_meta(item_proj, field=f"candidate_entries[{idx}].project") != project:
+            raise ES.EntryValidationError(
+                f"candidate_entries[{idx}].project ({item_proj!r}) must match fold project ({project!r})"
+            )
+        val_ent = ES.validate_entry_input(merged_item, via_mcp=via_mcp, redact_fn=redact.redact)
+        if val_ent["origin"] == "external_doc":
+            raise ES.EntryValidationError(
+                f"candidate_entries[{idx}] cannot carry origin='external_doc' in fold_context; use propose_entries"
+            )
+        if val_ent.get("action") == "retract" or any(
+            lk["rel_type"] in ("retracts", "contradicts") for lk in val_ent["links"]
+        ):
+            raise ES.EntryValidationError(
+                f"candidate_entries[{idx}] cannot retract or contest existing entries in fold_context; use propose_entries"
+            )
+        candidate_specs.append((merged_item, val_ent))
+    return candidate_specs
+
+
 def fold_context(
     root: Path | str | None,
     payload: dict,
@@ -457,38 +495,7 @@ def fold_context(
             for idx, item in enumerate(raw_frontier)
         ]
 
-    raw_candidates = payload.get("candidate_entries")
-    if raw_candidates is None:
-        raw_candidates = []
-    if not isinstance(raw_candidates, list):
-        raise ES.EntryValidationError("candidate_entries must be an array")
-    if len(raw_candidates) > MAX_CANDIDATES_PER_FOLD:
-        raise ES.EntryValidationError(f"candidate_entries cannot exceed {MAX_CANDIDATES_PER_FOLD} items per fold")
-
-    candidate_specs: list[tuple[dict, dict]] = []
-    for idx, c_item in enumerate(raw_candidates):
-        if not isinstance(c_item, dict):
-            raise ES.EntryValidationError(f"candidate_entries[{idx}] must be an object")
-        merged_item = dict(c_item)
-        item_proj = merged_item.get("project")
-        if item_proj is None or item_proj == "":
-            merged_item["project"] = project
-        elif _clean_project_meta(item_proj, field=f"candidate_entries[{idx}].project") != project:
-            raise ES.EntryValidationError(
-                f"candidate_entries[{idx}].project ({item_proj!r}) must match fold project ({project!r})"
-            )
-        val_ent = ES.validate_entry_input(merged_item, via_mcp=via_mcp, redact_fn=redact.redact)
-        if val_ent["origin"] == "external_doc":
-            raise ES.EntryValidationError(
-                f"candidate_entries[{idx}] cannot carry origin='external_doc' in fold_context; use propose_entries"
-            )
-        if val_ent.get("action") == "retract" or any(
-            lk["rel_type"] in ("retracts", "contradicts") for lk in val_ent["links"]
-        ):
-            raise ES.EntryValidationError(
-                f"candidate_entries[{idx}] cannot retract or contest existing entries in fold_context; use propose_entries"
-            )
-        candidate_specs.append((merged_item, val_ent))
+    candidate_specs = validate_fold_candidates(payload.get("candidate_entries"), project, via_mcp=via_mcp)
 
     raw_dead_ends = payload.get("dead_ends")
     if raw_dead_ends is None:
