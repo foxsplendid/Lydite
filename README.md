@@ -25,9 +25,9 @@
 
 **Lydite** (*Lydian stone*, the siliceous black touchstone goldsmiths rub metal against to separate pure gold from counterfeits) is a local-first memory verification kernel and MCP server for AI coding agents (**Claude Code**, **Codex CLI**, **Antigravity**, **Cursor**, and any MCP-compatible host).
 
-## Research checkout
+## Development checkout
 
-From the repository root, use `python -m lydite --help` to run this source tree. The global `lyd` executable may still run the published 0.1.0 kernel. Both can report the same version. Use a separate `LYDITE_HOME` for experiments.
+Use `main` for releases and `develop` for ongoing work. From the repository root, use `python -m lydite --help` to run this source tree. The global `lyd` executable may still run the published 0.1.0 kernel. Both can report the same version. Use a separate `LYDITE_HOME` for experiments.
 
 The [user guide](docs/USER_GUIDE.md) covers structural anchors, resumable folds and attested skills. See [verification](docs/DEVELOPMENT.md) for the real-history pilot and [EvoCodeMem](benchmarks/evocodemem/README.md) for synthetic replay. The figure below combines historical development and holdout judgments across systems with an older offline replay. It predates these research changes.
 

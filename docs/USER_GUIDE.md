@@ -3,7 +3,7 @@
 Lydite is a local-first, anchor-verified memory kernel shared across AI coding agents (`claude`, `codex`, and MCP hosts). Only Python `>= 3.11` stdlib and SQLite (`>= 3.34` FTS5 trigram) are required.
 
 - **Data root (`$LYDITE_HOME`)**: defaults to `~/.local/share/lydite` (`$XDG_DATA_HOME/lydite`) on macOS/Linux and `%LOCALAPPDATA%\Lydite` on Windows.
-- MCP proposals start as drafts. Use `lyd review` for confirmation. On the research branch, run `python -m lydite` in the checkout in place of `lyd` and keep the research data root separate.
+- MCP proposals start as drafts. Use `lyd review` for confirmation. On `develop`, run `python -m lydite` in the checkout in place of `lyd` and keep the development data root separate.
 
 ---
 
@@ -78,7 +78,7 @@ lyd review --project my-repo --auto-verify --run --check-cmd "python -m unittest
 
 The verifier requires a `tool_verified` fact with one live `config_key` anchor. If the TOML file has `[server]` with `timeout = 30`, the exact claim is `config.toml#server.timeout = 30`. The value must be a number, boolean or null in JSON notation. Leave the rationale empty. Any excerpt must match the claim. The normal provenance, dependency, time and conflict checks still apply. Replacements, prose and strings require human review. An optional check command runs even in preview mode and cannot prove a free-text claim.
 
-### Resume a task on the research branch
+### Resume a task on `develop`
 
 With a separate data root and a registered project named `my-repo`, save a checkpoint when a subgoal finishes or a path fails. Start the next session with the same project and task ID.
 

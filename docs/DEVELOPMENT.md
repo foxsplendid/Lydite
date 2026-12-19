@@ -7,9 +7,16 @@ How changes to Lydite are branched, verified, and released.
 | Branch | Purpose |
 | --- | --- |
 | `main` | Public release branch; receives verified merges and annotated version tags. |
-| `develop` | Integration branch for ongoing engineering work. |
-| `research/cognitive-horizon`, `codex/cognitive-horizon` | Research prototype and isolated follow-up work. Use a dedicated data root. |
-| `feat/<topic>`, `fix/<topic>`, `refactor/<topic>`, `docs/<topic>` | Focused topic branches merged via `--no-ff`. |
+| `develop` | Shared development branch for engineering, Cognitive Horizon experiments and integration testing. |
+
+These are the two long-lived branches. Run experiments with a separate `LYDITE_HOME`.
+The development kernel can migrate a store and export `lydite-export/1.1`.
+The v0.1.0 importer accepts `lydite-export/1.0`. Use a copy when testing migrations.
+
+For independent review, give the reviewer a specific revision, the relevant
+public inputs and the acceptance criteria. Collect proposed changes in an
+isolated copy. The integrator checks the diff and reproduces the tests before
+applying changes to `develop`. Keep the history used by the replay tests intact.
 
 ## Commits
 

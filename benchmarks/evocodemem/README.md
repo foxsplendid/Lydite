@@ -1,6 +1,6 @@
 # EvoCodeMem-Bench
 
-EvoCodeMem-Bench is a synthetic regression suite for the Lydite research branch. It exercises structural anchors, context folding, provenance checks, attested procedure receipts and memory projections across changing code.
+EvoCodeMem-Bench is a synthetic regression suite for Lydite on `develop`. It exercises structural anchors, context folding, provenance checks, attested procedure receipts and memory projections across changing code.
 
 **The checked-in results use privileged fixture replay.** The reference program matches literal cues in the supplied context and selects a prewritten patch, including the answer key. It does not infer a solution from code. A 100% replay result means that the expected branch selected a working fixture. It cannot establish real-agent coding gains, generalization to unseen repositories, robustness to arbitrary attacks, or transfer across models.
 

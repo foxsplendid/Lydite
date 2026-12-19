@@ -25,9 +25,9 @@
 
 **Lydite**（源自地质学与冶金史中的黑色硅质**试金石** *Lydian stone*——古希腊与近代金匠将待测金属在石面上划出条痕，一眼识破真金与掺假“愚人金”）是一个面向 **Claude Code**、**Codex CLI**、**Antigravity**、**Cursor** 及任意 MCP 宿主的本地优先记忆验证内核。
 
-## 研究分支使用说明
+## 开发分支使用说明
 
-请在仓库根目录运行 `python -m lydite --help`。全局命令 `lyd` 可能仍指向已发布的 0.1.0，两者版本号相同。建议给实验单独指定 `LYDITE_HOME`。
+`main` 用于稳定发布，`develop` 用于日常开发和研究验证。请在仓库根目录运行 `python -m lydite --help`。全局命令 `lyd` 可能仍指向已发布的 0.1.0，两者版本号相同。请给实验单独指定 `LYDITE_HOME`。
 
 [架构概览](docs/OVERVIEW.md) 介绍结构锚点、任务折叠和技能凭证。[开发与验证](docs/DEVELOPMENT.md) 说明如何重放真实 Git 历史，[EvoCodeMem](benchmarks/evocodemem/README.md) 另测合成任务。下图汇总前身跨系统、跨批次的开发集和留出集评判，以及旧版离线回放。图中数据早于本轮研究改动。
 

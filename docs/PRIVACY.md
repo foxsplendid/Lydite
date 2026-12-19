@@ -15,7 +15,7 @@
 - **规则局限提示**：正则脱敏属于高置信度安全网，无法保证覆盖所有自定义或新型密钥格式。对外分享 `lyd export`、`lyd render-note` 或 `lyd export-skill` 产物前，请务必人工审阅。
 - **`Lydite Capture` 浏览器扩展（`browser-capture/`）**：独立、可选的纯前端导出工具，仅在用户手动点击弹窗导出按钮时通过当前已登录同源页面生成本地 `.zip`，详见 [`browser-capture/PRIVACY.md`](../browser-capture/PRIVACY.md)。
 
-## 3. 研究分支中的数据流
+## 3. `develop` 分支中的数据流
 
 - 折叠会在 `transcripts.db` 保存脱敏片段和首次采样的锚点，在 `entries.db` 保存检查点、失败依据和候选草稿。摘要、当前进度及失败假设均来自提交者。接续帧可能包含这些未经人工确认的内容。
 - `lyd export` 包含折叠片段正文、仓库路径、来源摘录、会话隔离标识和凭证摘要。普通采集会话及 `runner_attestation.key` 不随 JSONL 迁移。恢复时若无法验证见证正文或签名，原凭证不会计入编译。

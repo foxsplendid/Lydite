@@ -5,7 +5,7 @@ permissions:
 
 on:
   push:
-    branches: [main, develop, research/cognitive-horizon, codex/cognitive-horizon]
+    branches: [main, develop]
   pull_request:
 
 jobs:
