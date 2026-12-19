@@ -569,7 +569,10 @@ class M2CognitiveFoldingTest(unittest.TestCase):
         real_lydite_root = ROOT.resolve()
         home_mac = self.base / "home_mac"
         store.init_store(home_mac)
-        store.register_project(home_mac, "lyd-self", real_lydite_root, title="Real Workspace Path Test")
+        # Exercise the path round-trip against this checkout. The primary worktree
+        # can be on a release that does not contain the anchored symbol.
+        with mock.patch.object(store, "canonical_repo_root", return_value=real_lydite_root):
+            store.register_project(home_mac, "lyd-self", real_lydite_root, title="Real Workspace Path Test")
         folding.fold_context(
             home_mac,
             {
@@ -596,9 +599,11 @@ class M2CognitiveFoldingTest(unittest.TestCase):
         self.assertEqual(mac_imp["dead_ends_inserted"], 1)
         # Episode body is ALSO restored losslessly into `transcripts.db`!
         restored_frame = folding.build_continuation_frame_ro(home_mac_dst, project="lyd-self", task_id="t-mac")
-        self.assertIsNotNone(
-            transcripts.get_episode_ro(home_mac_dst, restored_frame["checkpoint"]["episode_id"])
-        )
+        episode = transcripts.get_episode_ro(home_mac_dst, restored_frame["checkpoint"]["episode_id"])
+        self.assertIsNotNone(episode)
+        snapshot = json.loads(episode["anchor_snapshot_json"])
+        (anchors,) = snapshot["dead_ends"].values()
+        self.assertEqual(anchors[0]["repo_root"], real_lydite_root.as_posix())
 
         # 2. Fold candidate isolation from confirmed Tier 1 memory (`[contested]`, `entry_sources`, `origin` cascade) (High 1)
         conf_fact = store.propose_entry(
