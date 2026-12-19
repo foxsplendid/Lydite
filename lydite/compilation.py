@@ -170,7 +170,7 @@ def load_runner_key_ro(root: Path | str | None) -> bytes | None:
 
 
 def install_trusted_runner_key(root: Path | str | None, key: bytes) -> None:
-    """Atomically install a 32-byte runner HMAC key under `<data_root>/runner_attestation.key` (`0o600`)."""
+    """Atomically install a 32-byte runner HMAC key (mode 0o600 on POSIX)."""
     if not isinstance(key, (bytes, bytearray)) or len(key) != 32:
         raise SkillCompilationError("trusted_runner_key must be 32 raw bytes")
     data_root = Path(root or store.default_data_root())
@@ -183,13 +183,16 @@ def install_trusted_runner_key(root: Path | str | None, key: bytes) -> None:
     hex_str = bytes(key).hex() + "\n"
     tmp_path: Path | None = None
     try:
-        fd, tmp_name = tempfile.mkstemp(prefix=".runner-key-", suffix=".tmp", dir=str(data_root))
-        tmp_path = Path(tmp_name)
-        try:
-            os.chmod(fd, 0o600)
-        except OSError:
-            pass
-        with os.fdopen(fd, "w", encoding="ascii", newline="\n") as fh:
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="ascii",
+            newline="\n",
+            dir=str(data_root),
+            prefix=".runner-key-",
+            suffix=".tmp",
+            delete=False,
+        ) as fh:
+            tmp_path = Path(fh.name)
             fh.write(hex_str)
             fh.flush()
             os.fsync(fh.fileno())

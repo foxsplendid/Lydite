@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -89,6 +90,31 @@ class M3IfcAndSkillCompilationTests(unittest.TestCase):
             text=True,
             encoding="utf-8",
         )
+
+    def test_runner_key_install_with_path_only_chmod(self) -> None:
+        native_chmod = os.chmod
+
+        def path_only_chmod(path, mode):
+            if isinstance(path, int):
+                raise TypeError("chmod requires a path")
+            native_chmod(path, mode)
+
+        key = bytes(range(32))
+        with patch.object(os, "chmod", path_only_chmod):
+            compilation.install_trusted_runner_key(self.home, key)
+        self.assertEqual(compilation.load_runner_key_ro(self.home), key)
+        self.assertEqual(list(self.home.glob(".runner-key-*.tmp")), [])
+        if os.name == "posix":
+            self.assertEqual(compilation.runner_key_path(self.home).stat().st_mode & 0o777, 0o600)
+
+    def test_runner_key_replace_failure_keeps_previous_key(self) -> None:
+        original = bytes(range(32))
+        compilation.install_trusted_runner_key(self.home, original)
+        with patch.object(os, "replace", side_effect=PermissionError("replace failed")):
+            with self.assertRaisesRegex(PermissionError, "replace failed"):
+                compilation.install_trusted_runner_key(self.home, bytes(32))
+        self.assertEqual(compilation.load_runner_key_ro(self.home), original)
+        self.assertEqual(list(self.home.glob(".runner-key-*.tmp")), [])
 
     def test_taint_dos_immunity_and_quarantined_untrusted_evidence(self) -> None:
         proc = store.propose_entry(
