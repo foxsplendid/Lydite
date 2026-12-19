@@ -8,9 +8,13 @@ The prototype adds structural anchors, recoverable task folds and skill compilat
 
 The [eight-repository pilot](eval/repairs/README.md) reached 80/80 repairs across five conditions. Both readers also solved every cold-start task. Function anchors preserved more accurate observations than file anchors, but the trial showed no savings in total probe requests or estimated text cost.
 
-- Test new histories where diagnosis requires finding the faulty code and checking a dependent module. Keep the same-reader controls and measure cost across several handoffs.
-- Compare host-selected checkpoints with autonomous exploration and writing. Measure which saved observations address actual reader demand.
-- Test dependency-aware rechecks on unseen paths. Review the coverage of each procedure's verification command before making transfer claims.
+In the [multi-stage pilot](eval/stages/README.md), readers chose where to inspect and what to save across four more public histories. Each matched condition passed 13/16 repairs under combined hidden and upstream checks. Following calls reduced obsolete outcomes shown from 14 to 2 versus unverified selections. It also blocked useful evidence. All four policies on the actual first-round edits passed 6/8, with the same inherited regression.
+
+In [two-module repairs](eval/stages/README.md#two-module-repairs), an independently anchored requirement survived when test results went stale. With a relevant requirement chosen by the host, readers passed 6/6 versus 4/6 with test evidence alone in a retrospective Marshmallow comparison. On a separate TinyDB task with fixed scoring, the corresponding results were 7/8 versus 3/8. The groups used the same number of requests and adding the requirement increased estimated text cost. Among 512 simulated draft candidates, the relevant TinyDB requirement ranked seventh, outside the four available slots.
+
+- Test selection of prior requirements before showing them to readers. Compare against the host-selected case on new histories, including changed or withdrawn requirements. Measure incorrect carryover and missed requirements under the same budget.
+- Test a reader's ability to request a specific past observation before paying to verify it. Charge the writer, reader and any host reruns.
+- Keep dependency selection experimental. A changed lookup table escaped every observed function check. Binding the whole table also withheld five accurate results.
 
 ## Shipped in `v0.1.0`
 

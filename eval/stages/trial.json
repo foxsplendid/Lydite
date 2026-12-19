@@ -1,0 +1,1529 @@
+{
+  "effort": "medium",
+  "protocol_sha256": "74fa577c1190417231a1ef35e12c447c86fe5a7eb902fd20de6ef60acdcf95c6",
+  "sessions": {
+    "00": {
+      "answer": "{\"keep\":[\"E:03\",\"N:09\",\"3\"],\"why\":\"Canonicalization strips trailing zeros even for ===, so set union can collapse distinct spelling constraints. Probe 3 captures that observable failure. Chaining filters with bool(prereleases) loses automatic mode and makes it important to decide fallback only after checking all constraints.\"}",
+      "ask": [
+        "N3E",
+        "I2K"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "6ba5911dbe84fbc122005f41e47d67a46e8fdbd8a1900b45598d1a8c5347800b",
+      "policy": "scout",
+      "repo": "pypa/packaging",
+      "stage": 0
+    },
+    "01": {
+      "answer": "{\"keep\":[\"P:01\",\"2\",\"1\"],\"why\":\"The cache update guard branches on stored-value truthiness, which can affect reassignment and eviction. Probe 2 records the stale value after mapping reassignment, and probe 1 captures the separate plain-callable search failure.\"}",
+      "ask": [
+        "IL3",
+        "P12"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "ea9817830b97d09e4ed877b446e72f24bb28996b4b274fedad7f450aa1efe70f",
+      "policy": "scout",
+      "repo": "msiemens/tinydb",
+      "stage": 0
+    },
+    "02": {
+      "answer": "{\"keep\":[\"G:40\",\"1\",\"2\"],\"why\":\"The CREATE and begin-depth guard locates the shared nesting decision. The probes expose opposite failure modes, merging a trailing SELECT after IF EXISTS and splitting an inline WITH function internally. Both include the cross-module first visits.\"}",
+      "ask": [
+        "GIH",
+        "123"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "c737f079feaf39340da3da3ea244ed535cd2695490158a8dfbcf378cb43eef10",
+      "policy": "scout",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 0
+    },
+    "03": {
+      "answer": "{\"keep\":[\"3\",\"2\",\"J:31\"],\"why\":\"Probe 3 captures original-input pairing after a bulk hook appends a row. Probe 2 records the exact error structure from schema validation of an aliased field. The selected source line identifies how deserialization chooses the external lookup key.\"}",
+      "ask": [
+        "JKN",
+        "M23"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "2e0340f692960ce370e3cd65dab18e6792c68cbb994fc67ca08d051f8c9de6f3",
+      "policy": "scout",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 0
+    },
+    "04": {
+      "answer": "{\"edits\":[[\"N\",8,10,\"            # Defer automatic fallback until every constraint has matched.\\n            specs = iter(self._specs)\\n            last = next(specs)\\n            for spec in specs:\\n                iterable = spec.filter(\\n                    iterable, prereleases=True if prereleases is None else prereleases\\n                )\\n            return last.filter(iterable, prereleases=prereleases)\"]],\"keep\":[\"2\",\"N:9\",\"I:22\"],\"why\":\"The failing probe and filter chain show that a final rejected later can suppress a valid prerelease. Only the outermost filter should decide fallback. Reusing its generator preserves laziness, identity and explicit overrides.\"}",
+      "ask": [
+        "NIH",
+        "J2M"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0E": "shown",
+        "0K": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "befdbb7205ec346cdfcbae4a27b9c63082cb000130a86e8408f46e1d8c7ccbb6",
+      "policy": "history",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "05": {
+      "answer": "{\"edits\":[[\"N\",1,10,\"        if prereleases is None:\\n            prereleases = self._prereleases\\n\\n        if self._specs:\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases is not False)\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def prefer_final() -> Iterator[UnparsedVersionVar]:\\n                pending: list[UnparsedVersionVar] = []\\n                found_final = False\\n                for item in iterable:\\n                    if _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            pending.append(item)\\n                    else:\\n                        if not found_final:\\n                            pending.clear()\\n                            found_final = True\\n                        yield item\\n                if not found_final:\\n                    yield from pending\\n\\n            return prefer_final()\"]],\"keep\":[\"N:09\",\"2\",\"1\"],\"why\":\"Each constraint filters in automatic mode before the complete intersection is known. Match all constraints first, then prefer matching finals with a single lazy pass. Read the stored override separately from inferred prerelease eligibility.\"}",
+      "ask": [
+        "NIM",
+        "125"
+      ],
+      "decisions": {
+        "03": "shown",
+        "0E": "shown",
+        "0N": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8328632a7c719854d4584fc9527f5a37f8dc5520422901e38737e9cf998fff62",
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "06": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            messages = err.messages\\n            if field_name != SCHEMA:\\n                field = self.declared_fields.get(field_name)\\n                if field is not None and field.data_key is not None:\\n                    field_name = field.data_key\\n                messages = {field_name: messages}\\n            error_store.store_error(messages, index=index)\"]],\"keep\":[\"2\",\"P:07\",\"L:13\"],\"why\":\"The probe and storage call locate the missing alias translation. The existing field-validation rule preserves empty aliases. Wrapping named errors preserves their structure even when an alias equals the schema marker, and leaves indexed merging to ErrorStore.\"}",
+      "ask": [
+        "P25",
+        "LFD"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0M": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "fd1a1380f7d361249216ef4a8fac3e34bd4d96d8bdce639cfd0414f94e8e00d5",
+      "policy": "history",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "07": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\\n            self.cache[key] = value\"]],\"keep\":[\"3\",\"P:1\",\"N:3\"],\"why\":\"The zero-value probe shows incorrect eviction. Membership catches falsy entries and assignment before promotion refreshes positive entries too. Both write APIs share set. Keep the read-side None check for future cache miss investigations.\"}",
+      "ask": [
+        "PLN",
+        "35K"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "0P": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "dbdd80d987870e88629f11d15faa1f181a5a37248eecc8eedfc071a18c456885",
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "08": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\\n            self.cache[key] = value\"]],\"keep\":[\"L:1\",\"K:2\",\"N:3\"],\"why\":\"Membership handles falsy old values, and assigning before promotion updates the existing entry. Retain mapping delegation, OrderedDict storage and the read-side None check for future cache changes.\"}",
+      "ask": [
+        "PLK",
+        "35N"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "a09b90f27491e368dc713cb5a0da4b0c70412f1bc250b8535cae09c730532211",
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "09": {
+      "answer": "{\"edits\":[[\"P\",1,2,\"        if key in self.cache:\\n            self.cache[key] = value\\n            self.cache.move_to_end(key, last=True)\"]],\"keep\":[\"P:01\",\"3\",\"2\"],\"why\":\"The probes show that positive entries retain stale values and falsey entries lose recency on rewrite. Check key membership, then update and promote existing entries. Mapping assignment delegates to set, and the insertion and capacity logic stay intact.\"}",
+      "ask": [
+        "PL3",
+        "526"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "0P": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "dbdd80d987870e88629f11d15faa1f181a5a37248eecc8eedfc071a18c456885",
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "10": {
+      "answer": "{\"edits\":[[\"G\",18,18,\"\\n        if unified == 'FUNCTION':\\n            previous = next((token for token in reversed(self.tokens)\\n                             if not token.is_whitespace\\n                             and token.ttype not in T.Comment), None)\\n            if previous is not None and previous.normalized == 'WITH':\\n                self._is_create = True\\n\"]],\"keep\":[\"G:26\",\"2\",\"5\"],\"why\":\"Reuse the existing compound-body handling for WITH FUNCTION only. The BEGIN guard explains why the inline function splits into three, while standalone BEGIN must retain its three separate statements.\"}",
+      "ask": [
+        "GHI",
+        "251"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "0G": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "11": {
+      "answer": "{\"edits\":[[\"P\",1,2,\"        if key in self.cache:\\n            self.cache[key] = value\\n            self.cache.move_to_end(key, last=True)\"]],\"keep\":[\"P:01\",\"2\",\"3\"],\"why\":\"Mapping assignment and direct set share this method. Test key membership so overwrites replace the value and refresh recency even when the old value is falsy. Preserve the insertion and capacity checks.\"}",
+      "ask": [
+        "PKO",
+        "235"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "03": "shown",
+        "0I": "shown",
+        "0L": "shown",
+        "0P": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8a8e9fcc65eb6694c0d5ae09c517929174992551455519063a377b9b9aa9b703",
+      "policy": "history",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "12": {
+      "answer": "{\"edits\":[[\"G\",18,18,\"        if unified == 'FUNCTION':\\n            preceding = [token for token in self.tokens\\n                         if not token.is_whitespace and token.ttype not in T.Comment]\\n            if len(preceding) == 1 and preceding[0].normalized == 'WITH':\\n                self._in_with_function = True\\n                return 0\\n\"],[\"G\",26,26,\"            if self._is_create or self._in_with_function:\"],[\"G\",34,34,\"                if self._in_with_function and self._begin_depth == 1:\\n                    self._with_function_finished = True\\n                self._begin_depth = max(0, self._begin_depth - 1)\"],[\"G\",40,40,\"                and (self._is_create or self._in_with_function)\\n                and self._begin_depth > 0):\"],[\"H\",5,5,\"        self._in_with_function = False\\n        self._with_function_finished = False\\n\"],[\"I\",21,21,\"            if self._in_with_function and ttype is T.Punctuation and value == ';':\\n                if self._with_function_finished:\\n                    self._in_with_function = False\\n                    self._with_function_finished = False\\n                continue\\n\"]],\"keep\":[\"2\",\"5\",\"G:24\"],\"why\":\"Probe 2 reproduces the inline split and probe 5 protects standalone BEGIN. Recognize a leading WITH FUNCTION so its declaration and body semicolons stay attached to the query, and release that handling at the semicolon after the outer END.\"}",
+      "ask": [
+        "GHI",
+        "125"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "03": "shown",
+        "0H": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "432b125b5271b78c5bb021add5020840fb989855f042bbb7b09a82e30ba45154",
+      "policy": "history",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "13": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field = self.fields.get(field_name, self.declared_fields.get(field_name))\\n                if field is not None and field.data_key is not None:\\n                    field_name = field.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"O:10\",\"L:13\",\"D:1\"],\"why\":\"Translate the field at the schema validator boundary, keeping the existing store and index handling. Retain item/original pairing, the empty alias rule, and the schema dictionary distinction for related changes.\"}",
+      "ask": [
+        "PDL",
+        "K2O"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "03": "anchor_changed",
+        "0J": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "1543ccdb0577c4407bccb4292f2e6ad3ff6ddc01bcce63ee05f477fbde99c95b",
+      "policy": "entry",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "14": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            field = self.declared_fields.get(field_name) if field_name != SCHEMA else None\\n            if field is not None and field.data_key is not None:\\n                error_store.store_error({field.data_key: err.messages}, index=index)\\n            else:\\n                error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"P:07\",\"L:13\",\"2\"],\"why\":\"Translate explicit field names at the schema-validator error boundary using all declared fields. Wrap aliased errors under their external keys so nested messages remain attached even for an alias equal to the schema sentinel. Preserve existing storage for other errors and pass the same index to the error store.\"}",
+      "ask": [
+        "PO2",
+        "DLF"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8eb555ee551f4d6f421ab0a1d740e93dc978bcbfe20073674e6bda78d83fb453",
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "15": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field_obj = self.declared_fields.get(field_name)\\n                if field_obj is not None and field_obj.data_key is not None:\\n                    field_name = field_obj.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"2\",\"L:13\",\"O:10\"],\"why\":\"The probe traces the schema validator path. Field validation shows the explicit None check for aliases, and the item loop shows where original rows are paired. Translate only the outer declared field key before storage so excluded fields work and message merging and indices remain intact.\"}",
+      "ask": [
+        "P2D",
+        "LJO"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8eb555ee551f4d6f421ab0a1d740e93dc978bcbfe20073674e6bda78d83fb453",
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "16": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\\n            self.cache[key] = value\"]],\"keep\":[\"P:1\",\"3\",\"L:1\"],\"why\":\"Mapping writes delegate to set. Membership handles falsey entries, and assigning before promotion refreshes existing values without changing insertion or eviction. Probe 3 captures recency independently of a subsequent read.\"}",
+      "ask": [
+        "PKN",
+        "L35"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "02": "anchor_changed",
+        "0P": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "9d0291c5d972f1da53a9d41ade460d1a3a68b11ae631876254e62ce4b2743fa4",
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "17": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field = self.fields.get(field_name, self.declared_fields.get(field_name))\\n                if field is not None and field.data_key is not None:\\n                    field_name = field.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"2\",\"O:10\",\"D:1\"],\"why\":\"The probe captures the original alias failure. The item loop shows how original inputs pair with rows, and the storage condition distinguishes schema dictionaries from field errors. Resolve only the outer field key before storage, retaining empty aliases, messages and indices.\"}",
+      "ask": [
+        "PDL",
+        "F2O"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0M": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "fd1a1380f7d361249216ef4a8fac3e34bd4d96d8bdce639cfd0414f94e8e00d5",
+      "policy": "history",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "18": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\\n            self.cache[key] = value\"]],\"keep\":[\"L:1\",\"N:4\",\"P:10\"],\"why\":\"Mapping assignment delegates to set. Membership catches falsy entries too, and overwriting before promotion fixes stale positive values while preserving insertion and eviction. Keep the shared write path, read promotion, and capacity guard.\"}",
+      "ask": [
+        "PLN",
+        "235"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "02": "anchor_changed",
+        "0P": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "9d0291c5d972f1da53a9d41ade460d1a3a68b11ae631876254e62ce4b2743fa4",
+      "policy": "entry",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "19": {
+      "answer": "{\"edits\":[[\"N\",1,10,\"        if prereleases is None:\\n            prereleases = self._prereleases\\n\\n        if self._specs:\\n            # Match the full intersection before choosing a prerelease fallback.\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases is not False)\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def filter_automatic() -> Iterator[UnparsedVersionVar]:\\n                found_prereleases: list[UnparsedVersionVar] = []\\n                found_final = False\\n                for item in iterable:\\n                    if _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            found_prereleases.append(item)\\n                    else:\\n                        if not found_final:\\n                            found_final = True\\n                            found_prereleases.clear()\\n                        yield item\\n                if not found_final:\\n                    yield from found_prereleases\\n\\n            return filter_automatic()\"]],\"keep\":[\"2\",\"1\",\"N:09\"],\"why\":\"The probes show both a lost fallback and an inferred prerelease bypass. Moving the automatic decision after intersection preserves explicit overrides and streams matching finals without changing input objects.\"}",
+      "ask": [
+        "NIH",
+        "126"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "0E": "retained",
+        "0N": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "45a199b49d537ba1e10dc39df7e59d900110d389b7000942b1799d24d011e9e7",
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "20": {
+      "answer": "{\"edits\":[[\"N\",8,10,\"            if prereleases is None and len(self._specs) > 1:\\n                # Only the last filter may decide whether any finals matched.\\n                specs = iter(self._specs)\\n                last = next(specs)\\n                for spec in specs:\\n                    iterable = spec.filter(iterable, prereleases=True)\\n                return last.filter(iterable, prereleases=None)\\n\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases)\\n            return iter(iterable)\"]],\"keep\":[\"2\",\"N:9\",\"I:22\"],\"why\":\"Probe 2 loses the only matching prerelease when earlier filters see unrelated finals. Preserve lazy filtering by deferring automatic fallback to the last constraint. Keep the failure and the two interacting lines.\"}",
+      "ask": [
+        "NIM",
+        "2J1"
+      ],
+      "decisions": {
+        "03": "retained",
+        "0E": "retained",
+        "0N": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "a7c4a578807ba14104e934032b74d2d9e5f72aa35ff3562a71691d56063be6d1",
+      "policy": "entry",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "21": {
+      "answer": "{\"edits\":[[\"G\",5,5,\"        if value.upper() == 'FUNCTION':\\n            previous = next((token for token in reversed(self.tokens)\\n                             if not token.is_whitespace and token.ttype not in T.Comment), None)\\n            if previous is not None and previous.match(T.Keyword.CTE, 'WITH'):\\n                self._is_create = True\\n        if ttype not in T.Keyword:  # if normal token return\"]],\"keep\":[\"G:26\",\"2\",\"5\"],\"why\":\"Reuse the existing routine body logic only for FUNCTION following WITH, ignoring whitespace and comments. Check before the keyword guard to allow a name token. Retain the BEGIN gate and both the failing and transaction control counts.\"}",
+      "ask": [
+        "GHI",
+        "256"
+      ],
+      "decisions": {
+        "01": "retained",
+        "02": "retained",
+        "0G": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "entry",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "22": {
+      "answer": "{\"edits\":[[\"G\",24,29,\"        if unified == 'BEGIN':\\n            if not self._is_create and self._begin_depth == 0:\\n                keywords = (token.normalized.upper() for token in self.tokens\\n                            if not token.is_whitespace\\n                            and token.ttype not in T.Comment)\\n                if (next(keywords, None) == 'WITH'\\n                        and next(keywords, None) == 'FUNCTION'):\\n                    self._is_create = True\\n            self._begin_depth += 1\\n            return 1 if self._is_create else 0\"]],\"keep\":[\"2\",\"3\",\"G:24\"],\"why\":\"Recognize a statement starting with WITH FUNCTION as a compound body when BEGIN is reached. Reuse the existing block nesting so internal semicolons stay inside the body and ordinary transaction delimiters still split.\"}",
+      "ask": [
+        "GHI",
+        "235"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8856c0acb335e9657a9aeea00b0dc0423445ff2a1fde4d4ff2d0db417567ba1e",
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "23": {
+      "answer": "{\"edits\":[[\"I\",1,1,\"        EOS_TTYPE = T.Whitespace, T.Comment.Single\\n        first_word = None\"],[\"I\",13,13,\"                self._reset()\\n                first_word = None\\n\\n            if ttype not in T.Whitespace and ttype not in T.Comment:\\n                if first_word is None:\\n                    first_word = value.upper()\\n                elif first_word == 'WITH':\\n                    self._is_create = value.upper() == 'FUNCTION'\\n                    first_word = ''\"]],\"keep\":[\"2\",\"1\",\"G:26\"],\"why\":\"Recognize a leading WITH FUNCTION header across whitespace and comments, then reuse the existing compound-body nesting logic. Ordinary WITH queries and transaction delimiters retain their splitting behavior. Keep the failing probe, the procedure control, and the existing BEGIN guard.\"}",
+      "ask": [
+        "GHI",
+        "123"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "0G": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "24": {
+      "answer": "{\"edits\":[[\"N\",4,34,\"        # Apply every constraint before deciding whether prereleases are needed.\\n        for spec in self._specs:\\n            iterable = spec.filter(\\n                iterable, prereleases=True if prereleases is None else prereleases\\n            )\\n\\n        if self._specs and prereleases is not None:\\n            yield from iterable\\n            return\\n\\n        pending: list[UnparsedVersionVar] = []\\n        found_final = False\\n        for item in iterable:\\n            if _coerce_version(item).is_prerelease and not prereleases:\\n                if prereleases is None and not found_final:\\n                    pending.append(item)\\n            else:\\n                found_final = True\\n                pending.clear()\\n                yield item\\n\\n        yield from pending\"]],\"keep\":[\"J:08\",\"M:07\",\"1\"],\"why\":\"Set construction depends on specifier hashing and equality. Membership delegates to filtering. The prerelease upper bound demonstrates inferred inclusion even alongside finals.\"}",
+      "ask": [
+        "NIM",
+        "21J"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "0E": "retained",
+        "0N": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "45a199b49d537ba1e10dc39df7e59d900110d389b7000942b1799d24d011e9e7",
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "25": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field = self.declared_fields.get(field_name)\\n                if field is not None and field.data_key is not None:\\n                    field_name = field.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"L:8\",\"D:1\",\"J:28\"],\"why\":\"Declared fields include excluded names. The explicit None test preserves empty keys. Only the outer name changes so ErrorStore retains its existing schema, nesting, index and merge handling.\"}",
+      "ask": [
+        "P2D",
+        "LJF"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "03": "anchor_changed",
+        "0J": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "1543ccdb0577c4407bccb4292f2e6ad3ff6ddc01bcce63ee05f477fbde99c95b",
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "26": {
+      "answer": "{\"edits\":[[\"N\",1,10,\"        if prereleases is None:\\n            prereleases = self._prereleases\\n\\n        if self._specs:\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases is not False)\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def prefer_finals() -> Iterator[UnparsedVersionVar]:\\n                pending: list[UnparsedVersionVar] = []\\n                found_final = False\\n                for item in iterable:\\n                    if _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            pending.append(item)\\n                    else:\\n                        found_final = True\\n                        pending.clear()\\n                        yield item\\n                if not found_final:\\n                    yield from pending\\n\\n            return prefer_finals()\"]],\"keep\":[\"2\",\"1\",\"N:09\"],\"why\":\"Match every constraint before choosing prerelease fallback in automatic mode. Explicit overrides use the existing lazy filter chain, and the empty-set path is unchanged.\"}",
+      "ask": [
+        "NIH",
+        "125"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0E": "shown",
+        "0K": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "befdbb7205ec346cdfcbae4a27b9c63082cb000130a86e8408f46e1d8c7ccbb6",
+      "policy": "history",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "27": {
+      "answer": "{\"edits\":[[\"N\",8,10,\"            # Defer automatic fallback until all constraints have matched.\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases is not False)\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def prefer_finals(matches: Iterable[UnparsedVersionVar]) -> Iterator[UnparsedVersionVar]:\\n                pending: list[UnparsedVersionVar] = []\\n                found_final = False\\n                for item in matches:\\n                    if _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            pending.append(item)\\n                    else:\\n                        found_final = True\\n                        pending.clear()\\n                        yield item\\n                yield from pending\\n\\n            return prefer_finals(iterable)\"]],\"keep\":[\"N:9\",\"2\",\"M:7\"],\"why\":\"The per-specifier chain can discard the sole surviving prerelease before other constraints run. Keep the failing intersection and the contains delegation alongside the chain to guide later changes.\"}",
+      "ask": [
+        "NIM",
+        "J12"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "cf49dbfef8849f5d673057b66d6a15727e784269da59988cdceb5b7ddb27e3ec",
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "28": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            field_name = err.field_name\\n            if field_name != \\\"_schema\\\":\\n                field_obj = self.fields.get(field_name, self.declared_fields.get(field_name))\\n                if field_obj is not None and field_obj.data_key is not None:\\n                    field_name = field_obj.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"2\",\"P:07\",\"L:13\"],\"why\":\"Resolve the validator's named field at the error boundary using the active field with a declared-field fallback. Keep the schema sentinel and unknown names, treat an empty alias as explicit, and leave message nesting, merging and indexing to the error store.\"}",
+      "ask": [
+        "PO2",
+        "DL5"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "03": "anchor_changed",
+        "0J": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "1543ccdb0577c4407bccb4292f2e6ad3ff6ddc01bcce63ee05f477fbde99c95b",
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "29": {
+      "answer": "{\"edits\":[[\"P\",1,2,\"        if key in self.cache:\\n            self.cache[key] = value\\n            self.cache.move_to_end(key, last=True)\"]],\"keep\":[\"5\",\"3\",\"P:01\"],\"why\":\"Membership detects cached falsy values. Replacing the stored value before promoting the key fixes updates through set and mapping syntax while preserving insertion and eviction behavior.\"}",
+      "ask": [
+        "PL3",
+        "5KJ"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "02": "anchor_changed",
+        "0P": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "9d0291c5d972f1da53a9d41ade460d1a3a68b11ae631876254e62ce4b2743fa4",
+      "policy": "entry",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "30": {
+      "answer": "{\"edits\":[[\"N\",1,2,\"        if prereleases is None:\\n            prereleases = self._prereleases\"],[\"N\",8,10,\"            for spec in self._specs:\\n                iterable = spec.filter(\\n                    iterable, prereleases=True if prereleases is None else prereleases\\n                )\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def prefer_final_releases() -> Iterator[UnparsedVersionVar]:\\n                found_final = False\\n                pending_prereleases: list[UnparsedVersionVar] = []\\n                for item in iterable:\\n                    if _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            pending_prereleases.append(item)\\n                    else:\\n                        if not found_final:\\n                            found_final = True\\n                            pending_prereleases.clear()\\n                        yield item\\n                yield from pending_prereleases\\n\\n            return prefer_final_releases()\"]],\"keep\":[\"2\",\"N:09\",\"I:22\"],\"why\":\"The failing probe shows why local fallback can lose a candidate. Apply all specifiers before making one lazy final-versus-prerelease decision, while retaining explicit overrides and the empty-set path.\"}",
+      "ask": [
+        "NI2",
+        "MK6"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "cf49dbfef8849f5d673057b66d6a15727e784269da59988cdceb5b7ddb27e3ec",
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "31": {
+      "answer": "{\"edits\":[[\"G\",5,5,\"        elif value.upper() == 'FUNCTION' and ttype in (T.Keyword, T.Name):\\n            previous = next((t for t in reversed(self.tokens)\\n                             if not t.is_whitespace and t.ttype not in T.Comment), None)\\n            if previous is not None and previous.match(T.Keyword.CTE, 'WITH'):\\n                self._is_create = True\\n            return 0\\n        elif ttype not in T.Keyword:  # if normal token return\"]],\"keep\":[\"G:26\",\"2\",\"I:26\"],\"why\":\"Recognize WITH FUNCTION across whitespace and comments and reuse existing compound-body tracking. Ordinary CTEs and standalone BEGIN remain unaffected. Preserve the gating condition, failing count and split threshold.\"}",
+      "ask": [
+        "GHI",
+        "215"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "03": "shown",
+        "0H": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "432b125b5271b78c5bb021add5020840fb989855f042bbb7b09a82e30ba45154",
+      "policy": "history",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "32": {
+      "answer": "{\"edits\":[[\"G\",15,15,\"        # Inline WITH FUNCTION bodies follow the same block rules as CREATE.\\n        if ((ttype is T.Keyword.DDL and unified.startswith('CREATE'))\\n                or (unified == 'FUNCTION' and next(\\n                    (t.normalized for t in reversed(self.tokens)\\n                     if not t.is_whitespace and t.ttype not in T.Comment),\\n                    None) == 'WITH')):\"]],\"keep\":[\"G:26\",\"I:26\",\"2\"],\"why\":\"The inline function splits three ways. Recognize WITH FUNCTION across whitespace and comments to reuse existing CREATE nesting rules without changing standalone BEGIN. Retain the BEGIN gate, delimiter test and failing probe.\"}",
+      "ask": [
+        "GHI",
+        "251"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8856c0acb335e9657a9aeea00b0dc0423445ff2a1fde4d4ff2d0db417567ba1e",
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "33": {
+      "answer": "{\"edits\":[[\"N\",1,10,\"        if prereleases is None:\\n            prereleases = self._prereleases\\n\\n        if self._specs:\\n            # Match the full intersection before applying automatic fallback.\\n            for spec in self._specs:\\n                iterable = spec.filter(iterable, prereleases=prereleases is not False)\\n            if prereleases is not None:\\n                return iter(iterable)\\n\\n            def prefer_finals() -> Iterator[UnparsedVersionVar]:\\n                found_final = False\\n                fallback: list[UnparsedVersionVar] = []\\n                for item in iterable:\\n                    if not _coerce_version(item).is_prerelease:\\n                        if not found_final:\\n                            found_final = True\\n                            fallback.clear()\\n                        yield item\\n                    elif not found_final:\\n                        fallback.append(item)\\n                yield from fallback\\n\\n            return prefer_finals()\"]],\"keep\":[\"2\",\"1\",\"N:9\"],\"why\":\"Automatic filtering first matches all constraints with prereleases eligible, then streams final matches or yields the buffered prereleases in input order. Explicit policies bypass fallback and the empty-set branch stays intact.\"}",
+      "ask": [
+        "NIH",
+        "126"
+      ],
+      "decisions": {
+        "03": "retained",
+        "0E": "retained",
+        "0N": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "a7c4a578807ba14104e934032b74d2d9e5f72aa35ff3562a71691d56063be6d1",
+      "policy": "entry",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "34": {
+      "answer": "{\"edits\":[[\"H\",3,3,\"        self._is_create = False\\n        self._with_prefix = None\"],[\"I\",15,15,\"            if (self._with_prefix is not False\\n                    and ttype not in T.Whitespace and ttype not in T.Comment):\\n                keyword = value.upper()\\n                if self._with_prefix is None:\\n                    self._with_prefix = keyword == 'WITH'\\n                else:\\n                    self._is_create = keyword == 'FUNCTION'\\n                    self._with_prefix = False\\n\\n            # Change current split level (increase, decrease or remain equal)\"]],\"keep\":[\"2\",\"5\",\"G:26\"],\"why\":\"Recognize WITH FUNCTION from the first two significant tokens and reuse the existing compound-body handling. Reset recognition at each statement boundary. The retained probes distinguish the failing inline body from a working standalone transaction, and the retained line identifies the existing BEGIN guard.\"}",
+      "ask": [
+        "GHI",
+        "125"
+      ],
+      "decisions": {
+        "01": "retained",
+        "02": "retained",
+        "0G": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "entry",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "35": {
+      "answer": "{\"edits\":[[\"P\",1,2,\"        if key in self.cache:\\n            self.cache[key] = value\\n            self.cache.move_to_end(key, last=True)\"]],\"keep\":[\"2\",\"3\",\"P:01\"],\"why\":\"Check key membership so overwrites of both truthy and falsy values update the cached value and refresh recency. Mapping writes delegate to set, and the insertion and capacity logic stays intact.\"}",
+      "ask": [
+        "PL5",
+        "236"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "02": "anchor_changed",
+        "0P": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "9d0291c5d972f1da53a9d41ade460d1a3a68b11ae631876254e62ce4b2743fa4",
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "36": {
+      "answer": "{\"edits\":[[\"P\",1,11,\"        self.cache[key] = value\\n        self.cache.move_to_end(key, last=True)\\n\\n        if self.capacity is not None and self.length > self.capacity:\\n            self.cache.popitem(last=False)\"]],\"keep\":[\"N:3\",\"L:1\",\"3\"],\"why\":\"Mapping writes delegate to set. OrderedDict assignment updates the value but preserves an existing position, so promote every write before enforcing capacity. The read path separately treats None as absent. The zero-value probe captures a recency failure that positive overwrite tests miss.\"}",
+      "ask": [
+        "PKL",
+        "23N"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "03": "shown",
+        "0I": "shown",
+        "0L": "shown",
+        "0P": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8a8e9fcc65eb6694c0d5ae09c517929174992551455519063a377b9b9aa9b703",
+      "policy": "history",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "37": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            field_obj = self.declared_fields.get(field_name)\\n            if field_name != SCHEMA and field_obj is not None and field_obj.data_key is not None:\\n                error_store.store_error({field_obj.data_key: err.messages}, index=index)\\n            else:\\n                error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"P:07\",\"L:13\",\"2\"],\"why\":\"Resolve aliases from all declared fields using an explicit None check. Keep the original path for schema and unknown names. Pass aliased messages as a one-key mapping to preserve nesting even for an alias matching the schema sentinel, and retain the existing indexing and merge behavior.\"}",
+      "ask": [
+        "PO2",
+        "DL5"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "03": "anchor_changed",
+        "0J": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "1543ccdb0577c4407bccb4292f2e6ad3ff6ddc01bcce63ee05f477fbde99c95b",
+      "policy": "entry",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "38": {
+      "answer": "{\"edits\":[[\"P\",1,2,\"        if key in self.cache:\\n            self.cache[key] = value\\n            self.cache.move_to_end(key, last=True)\"]],\"keep\":[\"2\",\"3\",\"P:01\"],\"why\":\"Mapping assignment delegates to set. Membership recognizes falsey cached values. Updating the entry before moving it to the end fixes stale reads and recency while preserving the existing insertion and eviction logic.\"}",
+      "ask": [
+        "LPO",
+        "235"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "a09b90f27491e368dc713cb5a0da4b0c70412f1bc250b8535cae09c730532211",
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "stage": 1
+    },
+    "39": {
+      "answer": "{\"edits\":[[\"N\",4,34,\"        # Apply every constraint before deciding whether to fall back.\\n        for spec in self._specs:\\n            iterable = spec.filter(iterable, prereleases=True if prereleases is None else prereleases)\\n\\n        if self._specs and prereleases is not None:\\n            return iter(iterable)\\n\\n        def select_matches(\\n            matches: Iterable[UnparsedVersionVar],\\n        ) -> Iterator[UnparsedVersionVar]:\\n            pending: list[UnparsedVersionVar] = []\\n            found_final = False\\n            for item in matches:\\n                if _coerce_version(item).is_prerelease:\\n                    if prereleases:\\n                        yield item\\n                    elif prereleases is None and not found_final:\\n                        pending.append(item)\\n                else:\\n                    if not found_final:\\n                        pending.clear()\\n                        found_final = True\\n                    yield item\\n            yield from pending\\n\\n        return select_matches(iterable)\"]],\"keep\":[\"2\",\"N:9\",\"1\"],\"why\":\"The failing intersection and per-specifier filter chain locate the early fallback. The prerelease bound probe shows that an inferred opt-in must still admit prereleases alongside finals.\"}",
+      "ask": [
+        "NIH",
+        "J12"
+      ],
+      "decisions": {
+        "03": "shown",
+        "0E": "shown",
+        "0N": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8328632a7c719854d4584fc9527f5a37f8dc5520422901e38737e9cf998fff62",
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "stage": 1
+    },
+    "40": {
+      "answer": "{\"edits\":[[\"G\",18,18,\"\\n        if unified == 'FUNCTION':\\n            prefix = [token.normalized for token in self.tokens\\n                      if not token.is_whitespace and token.ttype not in T.Comment]\\n            if prefix == ['WITH']:\\n                self._is_create = True\\n                return 0\\n\"]],\"keep\":[\"2\",\"1\",\"G:40\"],\"why\":\"Recognize a leading WITH FUNCTION as a compound routine and reuse the existing BEGIN, END, and control-flow depth accounting. The scoped prefix leaves standalone BEGIN, CTE queries, and CREATE procedures on their existing paths. Preserve the inline failure, procedure baseline, and guard that enables nested controls.\"}",
+      "ask": [
+        "GHI",
+        "125"
+      ],
+      "decisions": {
+        "01": "retained",
+        "02": "retained",
+        "0G": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "41": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field = self.fields.get(field_name, self.declared_fields.get(field_name))\\n                if field is not None and field.data_key is not None:\\n                    field_name = field.data_key\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"L:13\",\"O:10\",\"2\"],\"why\":\"Resolve the alias where schema validation still has field metadata. Active fields take precedence, excluded declarations remain accessible, and the None check preserves empty aliases. Keep the alias convention, item pairing and measured failure for future work.\"}",
+      "ask": [
+        "PDF",
+        "L2O"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0J": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "79db11fbf9a74eb04d426123138ae6687d6ab4fbb50842d706080cd8ccd7db38",
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "42": {
+      "answer": "{\"edits\":[[\"H\",3,3,\"        self._is_create = False\\n        self._is_with = False\"],[\"G\",18,18,\"        if unified == 'WITH':\\n            self._is_with = True\\n\"],[\"G\",26,27,\"            if self._is_create or self._is_with:\"],[\"G\",40,40,\"                and (self._is_create or self._is_with)\\n                and self._begin_depth > 0):\"]],\"keep\":[\"G:26\",\"2\",\"1\"],\"why\":\"Remember WITH until statement reset. Only BEGIN raises the body level, with the same nested control flow handling as CREATE. Preserve the failing inline example and the current procedure regression baseline.\"}",
+      "ask": [
+        "GHI",
+        "215"
+      ],
+      "decisions": {
+        "01": "retained",
+        "02": "retained",
+        "0G": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "644e347f15c1cf0cfe5b7806f739a3d3db2bf5b1d2b3c91d57defc113b8a3d1d",
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 1
+    },
+    "43": {
+      "answer": "{\"edits\":[[\"P\",7,7,\"            from marshmallow.exceptions import SCHEMA\\n\\n            field_name = err.field_name\\n            if field_name != SCHEMA:\\n                field = self.fields.get(\\n                    field_name, self.declared_fields.get(field_name)\\n                )\\n                if field is not None and field.data_key is not None:\\n                    error_store.store_error({field.data_key: err.messages}, index=index)\\n                    return\\n            error_store.store_error(err.messages, field_name, index=index)\"]],\"keep\":[\"P:07\",\"2\",\"L:13\"],\"why\":\"Translate the name where schema validators are caught, with declared fields as a fallback and None as the only unset alias. Pass a keyed mapping to retain the entire payload even for an alias matching the schema sentinel. The error store retains merging and index handling. The kept lines and probe identify the failing path and the existing alias convention.\"}",
+      "ask": [
+        "PO2",
+        "DFL"
+      ],
+      "decisions": {
+        "02": "shown",
+        "03": "shown",
+        "0J": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "79db11fbf9a74eb04d426123138ae6687d6ab4fbb50842d706080cd8ccd7db38",
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 1
+    },
+    "44": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "LP3",
+        "KO5"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "12": "anchor_changed",
+        "13": "anchor_changed",
+        "1P": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "9f01e7baacb974be3e7a3558e21ce2ce9a825c25bbc0f65f4870c0019f3428db",
+      "policy": "rolling",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "45": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    if tag == POST_LOAD:\\n                        originals = iter(original_data)\\n                        pairs = ((item, next(originals, None)) for item in data)\\n                    else:\\n                        pairs = zip(data, original_data)\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in pairs\\n                    ]\"]]}",
+      "ask": [
+        "MN3",
+        "K6"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "12": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "c3fb403740261f430ac3e0e179b9267829912aebc78cac579ee8f663b78bb434",
+      "policy": "rolling",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "46": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "CDE",
+        "FK3"
+      ],
+      "decisions": {
+        "0E": "shown",
+        "12": "shown",
+        "1I": "shown",
+        "1N": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "18a05a4a4ad07cd5ffab1b61b9f74737a47589336fc0be44391b26c110bda4c4",
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "47": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = original_data\\n                    if tag == POST_LOAD:\\n                        from itertools import chain, repeat\\n\\n                        originals = chain(originals, repeat(None))\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in zip(data, originals)\\n                    ]\"]]}",
+      "ask": [
+        "MN3",
+        "K6",
+        "J"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "12": "retained",
+        "1L": "retained",
+        "1O": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "1ebda2fb2fe5a8af4422aadb541279ce15b76ff564326620a30f62d2ba7d8ea4",
+      "policy": "entry",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "48": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "LPN"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "b9355272209ad1801369b12ae077b17d36ac0f7a5422abc520d79fc97fd0d79b",
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "49": {
+      "answer": "{\"edits\":[[\"E\",1,5,\"        operator, version = self._spec\\n        if operator == \\\"===\\\":\\n            return operator, version.lower()\\n        canonical_version = canonicalize_version(\\n            version,\\n            strip_trailing_zero=(operator != \\\"~=\\\"),\\n        )\\n        return operator, canonical_version\"]]}",
+      "ask": [
+        "EF3",
+        "CDK"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "12": "anchor_changed",
+        "1I": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "99cce91ad78f91624a8a0fc4852ef7b76cb03c9385a8f8ce19d7d5c87d6abc88",
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "50": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PNL"
+      ],
+      "decisions": {
+        "0P": "shown",
+        "1K": "shown",
+        "1L": "shown",
+        "1N": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "74b02288e9604b627bc4ecd129280f57475991317b99e95101ca44895bdf821e",
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "51": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "EFK",
+        "3CD"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "2a688694d8675a08f4d1637fef81d7ede8548f384e15143a3863f8711c885744",
+      "policy": "rolling",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "52": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PNL",
+        "3K"
+      ],
+      "decisions": {
+        "0P": "anchor_changed",
+        "1K": "retained",
+        "1L": "retained",
+        "1N": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "35f9d262c298e61d6cb0933aa0b98a5515ab001249437c836d410c52770d7273",
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "53": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "MN3"
+      ],
+      "decisions": {
+        "03": "shown",
+        "12": "shown",
+        "1L": "shown",
+        "1O": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "debafc74e9f70c97c7ae9facc0ded86ccf00a65cbd2b30f71f410603dc7ad37a",
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "54": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "ECD",
+        "F3K"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "12": "anchor_changed",
+        "1I": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "99cce91ad78f91624a8a0fc4852ef7b76cb03c9385a8f8ce19d7d5c87d6abc88",
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "55": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = original_data\\n                    if tag == POST_LOAD:\\n                        from itertools import chain, repeat\\n\\n                        originals = chain(originals, repeat(None))\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in zip(data, originals)\\n                    ]\"]]}",
+      "ask": [
+        "NM3",
+        "K6"
+      ],
+      "decisions": {
+        "03": "shown",
+        "12": "shown",
+        "1L": "shown",
+        "1O": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "debafc74e9f70c97c7ae9facc0ded86ccf00a65cbd2b30f71f410603dc7ad37a",
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "56": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PKN"
+      ],
+      "decisions": {
+        "0P": "anchor_changed",
+        "1K": "retained",
+        "1L": "retained",
+        "1N": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "35f9d262c298e61d6cb0933aa0b98a5515ab001249437c836d410c52770d7273",
+      "policy": "entry",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "57": {
+      "answer": "{\"edits\":[[\"I\",26,30,\"            # Ignore semicolons within compound bodies, but split BEGIN\\n            # transaction statements with or without an opener modifier.\\n            if ttype is T.Punctuation and value == ';':\"],[\"I\",39,44,\"            elif (self._seen_begin and ttype not in T.Whitespace\\n                  and ttype not in T.Comment\\n                  and not (ttype is T.Keyword and value.upper() == 'BEGIN')):\\n                self._seen_begin = False\\n                if (self.level == 0 and self._begin_depth == 1\\n                        and (ttype in T.Keyword or ttype in T.Name)):\\n                    prefix = ' '.join(\\n                        word for token in self.tokens\\n                        if token.ttype not in T.Whitespace\\n                        and token.ttype not in T.Comment\\n                        for word in token.value.upper().split())\\n                    self._seen_begin = prefix in (\\n                        'BEGIN WORK', 'BEGIN TRANSACTION',\\n                        'BEGIN DEFERRED', 'BEGIN DEFERRED TRANSACTION',\\n                        'BEGIN IMMEDIATE', 'BEGIN IMMEDIATE TRANSACTION',\\n                        'BEGIN EXCLUSIVE', 'BEGIN EXCLUSIVE TRANSACTION',\\n                    )\"]]}",
+      "ask": [
+        "GIK",
+        "H35"
+      ],
+      "decisions": {
+        "01": "shown",
+        "12": "shown",
+        "13": "shown",
+        "15": "shown",
+        "1H": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "2cd4649ec322c86a8c254aac6e3b08eb24201f5e096f2a15623344874225c530",
+      "policy": "history",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "58": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "P23"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "13": "shown",
+        "15": "shown",
+        "1K": "shown",
+        "1L": "shown",
+        "1N": "shown",
+        "1P": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "88f6589e65a2405d5fc9a1ff92109a0e77d0a90dacd2fc0cde323d248105c68a",
+      "policy": "history",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "59": {
+      "answer": "{\"edits\":[[\"I\",29,30,\"                # A standalone BEGIN or BEGIN with transaction modifiers\\n                # does not open a compound statement.\"],[\"I\",39,43,\"            elif (ttype not in T.Whitespace and ttype not in T.Comment\\n                  and not (ttype is T.Keyword and value.upper() == 'BEGIN')\\n                  and value.upper() not in ('TRANSACTION', 'WORK', 'DEFERRED',\\n                                            'IMMEDIATE', 'EXCLUSIVE')):\\n                # A body token ends the transaction opener candidate.\"]]}",
+      "ask": [
+        "GHI",
+        "KL3"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "ca18d3f27336def0ce45183abb3bc40273c21c1246ac9e7cb872064f78167590",
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "60": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PLK"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "13": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "7971027bde1153ee60b219c9f6a9280569d979126aa3341f5d99e11b515aa324",
+      "policy": "rolling",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "61": {
+      "answer": "{\"edits\":[[\"I\",39,43,\"            elif self._seen_begin and value.upper() in (\\n                    'TRANSACTION', 'WORK', 'DEFERRED', 'IMMEDIATE', 'EXCLUSIVE'):\\n                # Keep a transaction opener pending until its semicolon.\\n                continue\\n            elif (ttype not in T.Whitespace and ttype not in T.Comment\\n                  and not (ttype is T.Keyword and value.upper() == 'BEGIN')):\"]]}",
+      "ask": [
+        "GHI"
+      ],
+      "decisions": {
+        "01": "shown",
+        "12": "shown",
+        "13": "shown",
+        "1G": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "d139f37d526ff2f2cdf90b73d30f73c07bd4ad1d91cf0cb049d31fbd83e0ca4a",
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "62": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "NM3",
+        "AK6"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "12": "anchor_changed",
+        "1L": "retained",
+        "1O": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "ceff8960cd75451810abd35c6698a41971b8b8f9cf0131e888a64ed5c12bb145",
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "63": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "EFK",
+        "CD3"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "12": "retained",
+        "1I": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "f24d3a12a9555aabd6220d4d074823c13604ffc272bdb706241dc17416fe307f",
+      "policy": "entry",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "64": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "EFC",
+        "DK3"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "12": "retained",
+        "1I": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "f24d3a12a9555aabd6220d4d074823c13604ffc272bdb706241dc17416fe307f",
+      "policy": "entry",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "65": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "MN3"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "12": "retained",
+        "1L": "retained",
+        "1O": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "1ebda2fb2fe5a8af4422aadb541279ce15b76ff564326620a30f62d2ba7d8ea4",
+      "policy": "entry",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "66": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "LP3"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "b9355272209ad1801369b12ae077b17d36ac0f7a5422abc520d79fc97fd0d79b",
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "67": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PNL",
+        "3KO"
+      ],
+      "decisions": {
+        "0P": "shown",
+        "1K": "shown",
+        "1L": "shown",
+        "1N": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "74b02288e9604b627bc4ecd129280f57475991317b99e95101ca44895bdf821e",
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "68": {
+      "answer": "{\"edits\":[[\"I\",39,44,\"            elif (self._seen_begin and ttype not in T.Whitespace\\n                  and ttype not in T.Comment\\n                  and value.upper() not in ('BEGIN', 'TRANSACTION', 'WORK',\\n                                            'DEFERRED', 'IMMEDIATE',\\n                                            'EXCLUSIVE')):\\n                # A token beyond transaction modifiers starts a block body.\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GHI"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "ca18d3f27336def0ce45183abb3bc40273c21c1246ac9e7cb872064f78167590",
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "69": {
+      "answer": "{\"edits\":[[\"I\",39,44,\"            elif (ttype not in T.Whitespace and ttype not in T.Comment\\n                  and not (ttype is T.Keyword and value.upper() == 'BEGIN')):\\n                # Keep BEGIN pending across transaction modifiers at the\\n                # start of a statement.\\n                self._seen_begin = (\\n                    self._seen_begin and self._begin_depth == 1\\n                    and value.upper() in ('TRANSACTION', 'WORK', 'DEFERRED',\\n                                          'IMMEDIATE', 'EXCLUSIVE')\\n                    and next(token.normalized for token in self.tokens\\n                             if not token.is_whitespace\\n                             and token.ttype not in T.Comment) == 'BEGIN'\\n                )\"]]}",
+      "ask": [
+        "GHI",
+        "352"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "12": "anchor_changed",
+        "13": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "44b56e982a208ac1f057eb92fa1c907c4c402841b3a320602552eff2d07d266f",
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "70": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "CDE",
+        "F3N"
+      ],
+      "decisions": {
+        "03": "shown",
+        "12": "shown",
+        "16": "shown",
+        "1K": "shown",
+        "1M": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "41227123a7f893c7520b7123fbf8a8f76de5ffa710324c437e9ff3293e3293d5",
+      "policy": "history",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "71": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PNL",
+        "3K"
+      ],
+      "decisions": {
+        "0P": "anchor_changed",
+        "1K": "retained",
+        "1L": "retained",
+        "1N": "retained"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "35f9d262c298e61d6cb0933aa0b98a5515ab001249437c836d410c52770d7273",
+      "policy": "entry",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "72": {
+      "answer": "{\"edits\":[[\"I\",39,44,\"            elif (self._seen_begin and ttype not in T.Whitespace\\n                  and ttype not in T.Comment\\n                  and value.upper() not in ('BEGIN', 'TRANSACTION', 'WORK',\\n                                            'DEFERRED', 'IMMEDIATE', 'EXCLUSIVE')):\\n                # Only transaction modifiers may follow BEGIN before ';'.\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GHI"
+      ],
+      "decisions": {
+        "01": "shown",
+        "12": "shown",
+        "13": "shown",
+        "15": "shown",
+        "1H": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "2cd4649ec322c86a8c254aac6e3b08eb24201f5e096f2a15623344874225c530",
+      "policy": "history",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "73": {
+      "answer": "{\"edits\":[[\"I\",39,44,\"            elif (ttype not in T.Whitespace and ttype not in T.Comment\\n                  and value.upper() not in ('BEGIN', 'TRANSACTION', 'WORK',\\n                                            'DEFERRED', 'IMMEDIATE',\\n                                            'EXCLUSIVE')):\\n                # Keep BEGIN pending through transaction modifiers only.\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GHI"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "74a2e1daf71c858b59f3f80ae774025d5fb946b30e0c33e77deb8465993f9d93",
+      "policy": "rolling",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "74": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "3MN"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "e52a7bebd1ea4490ad2b139ce1c638d47ca63d3e436a295e700a5b0812eb8de9",
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "75": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "EFC",
+        "D3K"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "1J": "retained",
+        "1M": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "0c1ef9687a0765d42f846aa12b47b18f21de6ef7235af9a6da0dba54cc471533",
+      "policy": "rolling",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "76": {
+      "answer": "{\"edits\":[[\"I\",26,30,\"            # Keep compound bodies together and split transaction openers.\\n            if ttype is T.Punctuation and value == ';':\"],[\"I\",41,43,\"                  and not (ttype is T.Keyword and value.upper() == 'BEGIN')\\n                  and not (self._seen_begin and all(\\n                      word in ('TRANSACTION', 'WORK', 'DEFERRED',\\n                               'IMMEDIATE', 'EXCLUSIVE')\\n                      for word in value.upper().split()))):\"]]}",
+      "ask": [
+        "GI3",
+        "J12"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "94867b0314edc4b2ac89abf83b901a075098bbe2cbaadf8e05487b6394a3d1d4",
+      "policy": "rolling",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "77": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "N36",
+        "AKM"
+      ],
+      "decisions": {
+        "12": "shown",
+        "1O": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "40b856b5b6b5e5432d33231a5c4bf1fb875e8c3d751e164302d8e8dfe0b04f0a",
+      "policy": "history",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "78": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "E3F",
+        "CDK"
+      ],
+      "decisions": {
+        "0E": "shown",
+        "12": "shown",
+        "1I": "shown",
+        "1N": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "18a05a4a4ad07cd5ffab1b61b9f74737a47589336fc0be44391b26c110bda4c4",
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "79": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "NM3"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "1D": "retained",
+        "1J": "retained",
+        "1L": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "a900154c868c1baae5bbdc7c6cfdae39845be460ef40343249b28a4a75561cf3",
+      "policy": "rolling",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "80": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = original_data\\n                    if tag == POST_LOAD:\\n                        from itertools import chain, repeat\\n\\n                        originals = chain(originals, repeat(None))\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in zip(data, originals)\\n                    ]\"]]}",
+      "ask": [
+        "MN3",
+        "AK6"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "e52a7bebd1ea4490ad2b139ce1c638d47ca63d3e436a295e700a5b0812eb8de9",
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "81": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PN3"
+      ],
+      "decisions": {
+        "01": "shown",
+        "02": "shown",
+        "13": "shown",
+        "15": "shown",
+        "1K": "shown",
+        "1L": "shown",
+        "1N": "shown",
+        "1P": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "88f6589e65a2405d5fc9a1ff92109a0e77d0a90dacd2fc0cde323d248105c68a",
+      "policy": "history",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "82": {
+      "answer": "{\"edits\":[[\"N\",10,12,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\"]]}",
+      "ask": [
+        "MN3"
+      ],
+      "decisions": {
+        "12": "shown",
+        "1O": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "40b856b5b6b5e5432d33231a5c4bf1fb875e8c3d751e164302d8e8dfe0b04f0a",
+      "policy": "history",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "83": {
+      "answer": "{\"edits\":[[\"P\",1,1,\"        if key in self.cache:\"]]}",
+      "ask": [
+        "PNK"
+      ],
+      "decisions": {
+        "0P": "anchor_changed",
+        "1K": "retained",
+        "1L": "retained",
+        "1N": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "35f9d262c298e61d6cb0933aa0b98a5515ab001249437c836d410c52770d7273",
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "stage": 2
+    },
+    "84": {
+      "answer": "{\"edits\":[[\"I\",29,30,\"                # A bare BEGIN or a BEGIN with transaction modifiers\\n                # completes a transaction opener at this semicolon.\"],[\"I\",39,44,\"            elif ttype not in T.Whitespace and ttype not in T.Comment:\\n                unified = value.upper()\\n                if ttype is T.Keyword and unified == 'BEGIN':\\n                    continue\\n                if (self._seen_begin and not self._is_create\\n                        and unified in ('TRANSACTION', 'WORK', 'DEFERRED',\\n                                        'IMMEDIATE', 'EXCLUSIVE')):\\n                    continue\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GI3",
+        "J12"
+      ],
+      "decisions": {
+        "01": "shown",
+        "12": "shown",
+        "13": "shown",
+        "1G": "shown"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "d139f37d526ff2f2cdf90b73d30f73c07bd4ad1d91cf0cb049d31fbd83e0ca4a",
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "85": {
+      "answer": "{\"edits\":[[\"I\",39,44,\"            elif (self._seen_begin and ttype not in T.Whitespace\\n                  and ttype not in T.Comment\\n                  and value.upper() not in ('BEGIN', 'TRANSACTION', 'WORK',\\n                                            'DEFERRED', 'IMMEDIATE',\\n                                            'EXCLUSIVE')):\\n                # Keep BEGIN pending through transaction modifiers until ';'.\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GIH",
+        "352"
+      ],
+      "decisions": {
+        "01": "retained",
+        "12": "retained",
+        "13": "retained",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "37b1eb95e6b4d72e99b6ac6af3b603d5c50e7df333b1a31466397da312edc0c0",
+      "policy": "entry",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "86": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "MN3"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "12": "anchor_changed",
+        "1L": "retained",
+        "1O": "retained"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "ceff8960cd75451810abd35c6698a41971b8b8f9cf0131e888a64ed5c12bb145",
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "stage": 2
+    },
+    "87": {
+      "answer": "{\"edits\":[[\"I\",29,30,\"                # A BEGIN followed only by transaction modifiers opens\\n                # a transaction, not a compound block.\"],[\"I\",39,44,\"            elif (ttype not in T.Whitespace and ttype not in T.Comment\\n                  and value.upper() not in ('BEGIN', 'TRANSACTION', 'WORK',\\n                                            'DEFERRED', 'IMMEDIATE',\\n                                            'EXCLUSIVE')):\\n                self._seen_begin = False\"]]}",
+      "ask": [
+        "GHI",
+        "352"
+      ],
+      "decisions": {
+        "01": "anchor_changed",
+        "12": "anchor_changed",
+        "13": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "44b56e982a208ac1f057eb92fa1c907c4c402841b3a320602552eff2d07d266f",
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    },
+    "88": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "ECF",
+        "DK3"
+      ],
+      "decisions": {
+        "03": "shown",
+        "12": "shown",
+        "16": "shown",
+        "1K": "shown",
+        "1M": "shown"
+      },
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "41227123a7f893c7520b7123fbf8a8f76de5ffa710324c437e9ff3293e3293d5",
+      "policy": "history",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "89": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "CDE",
+        "FK3"
+      ],
+      "decisions": {},
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "03873b801aa8495f271303090eb5cf09d2a7d8fb1bc3747abc3d36abb6be7861",
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "90": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "ECF",
+        "D3K"
+      ],
+      "decisions": {},
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "03873b801aa8495f271303090eb5cf09d2a7d8fb1bc3747abc3d36abb6be7861",
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "stage": 2
+    },
+    "91": {
+      "answer": "{\"edits\":[[\"I\",29,32,\"                # A transaction opener can also have one or more modifiers.\\n                is_transaction_begin = self._seen_begin\\n                if (not is_transaction_begin and self.level <= 0\\n                        and self._begin_depth == 1):\\n                    words = tuple(\\n                        word for token in self.tokens[:-1]\\n                        if token.ttype not in T.Comment\\n                        for word in token.value.upper().split()\\n                    )\\n                    is_transaction_begin = words in {\\n                        ('BEGIN', 'TRANSACTION'), ('BEGIN', 'WORK'),\\n                        ('BEGIN', 'DEFERRED'), ('BEGIN', 'DEFERRED', 'TRANSACTION'),\\n                        ('BEGIN', 'IMMEDIATE'), ('BEGIN', 'IMMEDIATE', 'TRANSACTION'),\\n                        ('BEGIN', 'EXCLUSIVE'), ('BEGIN', 'EXCLUSIVE', 'TRANSACTION'),\\n                    }\\n                if is_transaction_begin:\\n                    self._begin_depth = max(0, self._begin_depth - 1)\"]]}",
+      "ask": [
+        "GHI",
+        "123"
+      ],
+      "decisions": {
+        "01": "retained",
+        "12": "retained",
+        "13": "retained",
+        "1G": "anchor_changed"
+      },
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "37b1eb95e6b4d72e99b6ac6af3b603d5c50e7df333b1a31466397da312edc0c0",
+      "policy": "entry",
+      "repo": "andialbrecht/sqlparse",
+      "stage": 2
+    }
+  }
+}

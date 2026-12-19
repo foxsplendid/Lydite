@@ -1,0 +1,715 @@
+{
+  "effort": "medium",
+  "protocol_sha256": "09d696078e2934c9ef8c317ba4497f372a87f957cfe9b99bc85c105b64e7cd86",
+  "sessions": {
+    "00": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PKN",
+        "J56"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "13": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "fresh": [
+        "3",
+        "2"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "c165e573b4bd7e7188daf3ddef9fdb95c1afea1c5730dd84886ec535e9c9e057",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "refresh",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "01": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NEI",
+        "CD3"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "24ab43b8ca453efcb9cf424c9f075038a19efa999c20ddd0e8fac20b8783d0fc",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "02": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PKN"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "13": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "fresh": [
+        "3",
+        "2"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "c165e573b4bd7e7188daf3ddef9fdb95c1afea1c5730dd84886ec535e9c9e057",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "refresh",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "03": {
+      "answer": "{\"edits\":[[\"H\",4,4,\"        self._begin_depth = 0\\n        self._pending_begin = False\"],[\"G\",32,35,\"            if self._is_create or self._begin_depth > 1:\\n                return 1\\n            self._pending_begin = True\\n            return 0\"],[\"G\",46,46,\"                and self._begin_depth > 0):\"],[\"I\",15,15,\"            # The first significant token distinguishes a block from a transaction.\\n            if (self._pending_begin and ttype not in T.Whitespace\\n                    and ttype not in T.Comment):\\n                self._pending_begin = False\\n                if value.upper() in (';', 'TRANSACTION', 'WORK', 'DEFERRED',\\n                                     'IMMEDIATE', 'EXCLUSIVE'):\\n                    self._begin_depth = 0\\n                else:\\n                    self.level += 1\\n\\n            # Change current split level (increase, decrease or remain equal)\"]]}",
+      "ask": [
+        "GHI",
+        "236"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "ae4d242af1d01b00cf5d4e1583b647652389655241e0a5ec299f671809b30b94",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "04": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PLN",
+        "235"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "2952d010da6a9cda8bc7847da778c413bd796a3025a94d33d4c3f315b4ee6345",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "05": {
+      "answer": "{\"edits\":[[\"G\",31,35,\"            self._begin_depth += 1\\n            return 1\"],[\"G\",39,49,\"            if self._case_depth:\\n                self._case_depth -= 1\\n            else:\\n                self._begin_depth = max(0, self._begin_depth - 1)\\n            return -1\\n\\n        if (unified in ('IF', 'FOR', 'WHILE', 'CASE')\\n                and self._begin_depth > 0):\\n            if unified == 'CASE':\\n                self._case_depth += 1\\n            return 1\"],[\"H\",2,2,\"        self._case_depth = 0\"],[\"I\",2,2,\"\\n        pending_begin = False\"],[\"I\",15,16,\"            # Distinguish a compound BEGIN from transaction openers.\\n            if (pending_begin and ttype not in T.Whitespace\\n                    and ttype not in T.Comment):\\n                next_word = value.upper().split(maxsplit=1)[0]\\n                if next_word not in (';', 'TRANSACTION', 'WORK', 'DEFERRED',\\n                                     'IMMEDIATE', 'EXCLUSIVE'):\\n                    self.level += self._change_splitlevel(T.Keyword, 'BEGIN')\\n                pending_begin = False\\n\\n            if ttype in T.Keyword and value.upper() == 'BEGIN':\\n                pending_begin = (\\n                    self._is_create or self._begin_depth > 0\\n                    or not any(not token.is_whitespace and token.ttype not in T.Comment\\n                               for token in self.tokens))\\n            else:\\n                self.level += self._change_splitlevel(ttype, value)\"]]}",
+      "ask": [
+        "GHI",
+        "356"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "fresh": [
+        "2",
+        "1"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "856253919b20cb2676c339245bdbef5c85c0c404e504248e1e050fe4fa82ee20",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "refresh",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "06": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "PN2"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "1D": "retained",
+        "1J": "retained",
+        "1L": "retained"
+      },
+      "fresh": [
+        "3"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "3cca5bc4a4887c0dbe8d0df416e90ac37fceea9d2e1657de672e8e75e377b8ba",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "refresh",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "07": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NE3",
+        "FCD"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "fresh": [
+        "2",
+        "1"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "e7e7070986fd980161e8a7a07fdd90837526e11f885ffd246baa3605f0a24573",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "refresh",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "08": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NEI",
+        "F32"
+      ],
+      "decisions": {
+        "0E": "shown",
+        "11": "shown",
+        "12": "shown",
+        "1N": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "d00417e14858ae71c10cddc9c4513f589ffc583988655156e0720c8229b7080c",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "09": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "PN3",
+        "M2O"
+      ],
+      "decisions": {
+        "03": "shown",
+        "1D": "shown",
+        "1J": "shown",
+        "1L": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "d629f36812c93d0ed38807e56af4eb321c23e7c21ea99d7f68d059998a6fec37",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "10": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    from itertools import chain, repeat\\n\\n                    from marshmallow.decorators import POST_LOAD\\n\\n                    originals = (\\n                        chain(original_data, repeat(None))\\n                        if tag == POST_LOAD\\n                        else original_data\\n                    )\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in zip(data, originals)\\n                    ]\"]]}",
+      "ask": [
+        "PNM",
+        "326"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "1D": "retained",
+        "1J": "retained",
+        "1L": "retained"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8990c4272419b298594efcecf096985637cf16c64bb070d1f3f85933244892f9",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "11": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "PN3",
+        "M2"
+      ],
+      "decisions": {
+        "03": "shown",
+        "1D": "shown",
+        "1J": "shown",
+        "1L": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "d629f36812c93d0ed38807e56af4eb321c23e7c21ea99d7f68d059998a6fec37",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "saved",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "12": {
+      "answer": "{\"edits\":[[\"G\",32,35,\"            if self._is_create or self._begin_depth > 1 or all(\\n                    t.is_whitespace or t.ttype in T.Comment for t in self.tokens):\\n                return 1\\n            return 0\"],[\"G\",46,46,\"                and self._begin_depth > 0 and (self._is_create or self.level > 0)):\"],[\"I\",20,20,\"\\n            if (ttype is T.Punctuation and value == ';' and self.level == 1\\n                    and self._begin_depth == 1 and not self._is_create\\n                    and self._check_transaction):\\n                self._check_transaction = False\\n                words = ' '.join(t.value.upper() for t in self.tokens[:-1]\\n                                 if not t.is_whitespace and t.ttype not in T.Comment).split()\\n                if words and words[0] == 'BEGIN' and all(\\n                        word in ('WORK', 'TRANSACTION', 'DEFERRED', 'IMMEDIATE', 'EXCLUSIVE')\\n                        for word in words[1:]):\\n                    self.level = self._begin_depth = 0\\n\"],[\"H\",4,4,\"        self._begin_depth = 0\\n        self._check_transaction = True\"]]}",
+      "ask": [
+        "GHI",
+        "235"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "f8dc3762721e39259e6cbead6b8001e4b70ccad4ec6d2c13adea921b3ff9ab90",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "13": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NE6",
+        "IF3"
+      ],
+      "decisions": {
+        "0E": "shown",
+        "11": "shown",
+        "12": "shown",
+        "1N": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "d00417e14858ae71c10cddc9c4513f589ffc583988655156e0720c8229b7080c",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "saved",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "14": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NE3",
+        "F12"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "032777c5b0c563b10faf725df3409cb6fb71df4a5b4985eb52588c6068446f85",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "15": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "PNM",
+        "23D"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "1D": "retained",
+        "1J": "retained",
+        "1L": "retained"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8990c4272419b298594efcecf096985637cf16c64bb070d1f3f85933244892f9",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "calls",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "16": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "ENI",
+        "F3K"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "fresh": [
+        "2",
+        "1"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "e7e7070986fd980161e8a7a07fdd90837526e11f885ffd246baa3605f0a24573",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "refresh",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "17": {
+      "answer": "{\"edits\":[[\"H\",4,4,\"        self._begin_depth = 0\\n        self._pending_begin = False\"],[\"G\",1,1,\"        if self._pending_begin and ttype not in T.Whitespace and ttype not in T.Comment:\\n            self._pending_begin = False\\n            if value.upper() not in (';', 'TRANSACTION', 'WORK', 'DEFERRED',\\n                                     'IMMEDIATE', 'EXCLUSIVE'):\\n                self._begin_depth += 1\\n                self.level += 1\\n\\n        if ttype is T.Punctuation and value == '(':\"],[\"G\",31,34,\"            if self._is_create or self._begin_depth:\\n                self._begin_depth += 1\\n                return 1\\n            # Wait for the first significant token to distinguish transactions.\\n            self._pending_begin = True\"],[\"G\",46,46,\"                and self._begin_depth > 0):\"],[\"I\",16,16,\"            change = self._change_splitlevel(ttype, value)\\n            self.level += change\"]]}",
+      "ask": [
+        "GHI",
+        "236"
+      ],
+      "decisions": {
+        "11": "shown",
+        "12": "shown",
+        "1G": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "caa2d452193786818524fa4370c40cb9d845cb910a81b6dc073023bec53fd1b4",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "18": {
+      "answer": "{\"edits\":[[\"E\",1,1,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\"]]}",
+      "ask": [
+        "NE2",
+        "F13"
+      ],
+      "decisions": {
+        "0E": "retained",
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1N": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "032777c5b0c563b10faf725df3409cb6fb71df4a5b4985eb52588c6068446f85",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "calls",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "19": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "P32"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "13": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "aebfcee715642369e7ab840d6ec40191572b7b26eda9208dd1db4549bcc66c53",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "20": {
+      "answer": "{\"edits\":[[\"H\",5,5,\"        self._pending_begin = False\\n\"],[\"G\",1,1,\"        # Wait for the first significant token after a leading BEGIN.\\n        if self._pending_begin:\\n            if ttype in T.Whitespace or ttype in T.Comment:\\n                return 0\\n            self._pending_begin = False\\n            if value.upper() in (';', 'TRANSACTION', 'WORK', 'DEFERRED',\\n                                 'IMMEDIATE', 'EXCLUSIVE'):\\n                self._begin_depth = 0\\n                return -1\\n\\n        if ttype is T.Punctuation and value == '(': \"],[\"G\",32,33,\"            if self._is_create or self._begin_depth > 1:\\n                return 1\\n            if all(t.is_whitespace or t.ttype in T.Comment for t in self.tokens):\\n                self._pending_begin = True\"],[\"G\",46,46,\"                and (self._is_create or unified == 'CASE')\\n                and self._begin_depth > 0):\"]]}",
+      "ask": [
+        "GHI",
+        "356"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "fresh": [
+        "2",
+        "1"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "856253919b20cb2676c339245bdbef5c85c0c404e504248e1e050fe4fa82ee20",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "refresh",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "21": {
+      "answer": "{\"edits\":[[\"E\",1,5,\"        if self._spec[0] == \\\"===\\\":\\n            return self._spec[0], self._spec[1].lower()\\n        canonical_version = canonicalize_version(\\n            self._spec[1],\\n            strip_trailing_zero=(self._spec[0] != \\\"~=\\\"),\\n        )\\n        return self._spec[0], canonical_version\"]]}",
+      "ask": [
+        "NEF",
+        "IH3"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "24ab43b8ca453efcb9cf424c9f075038a19efa999c20ddd0e8fac20b8783d0fc",
+      "parents": [
+        "00",
+        "19"
+      ],
+      "policy": "cold",
+      "repo": "pypa/packaging",
+      "snapshot": "c3af03aa241081fab900503c364e0d7e0c87eb6fad027896fb8589f8c01ba046"
+    },
+    "22": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LP3",
+        "J2O"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "2952d010da6a9cda8bc7847da778c413bd796a3025a94d33d4c3f315b4ee6345",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "cold",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "23": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "NPD",
+        "M3O"
+      ],
+      "decisions": {
+        "03": "anchor_changed",
+        "1D": "retained",
+        "1J": "retained",
+        "1L": "retained"
+      },
+      "fresh": [
+        "3"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "3cca5bc4a4887c0dbe8d0df416e90ac37fceea9d2e1657de672e8e75e377b8ba",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "refresh",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "24": {
+      "answer": "{\"edits\":[[\"G\",30,35,\"        if unified == 'BEGIN':\\n            if self._is_create:\\n                self._begin_depth += 1\\n                return 1\\n            if self._begin_depth or all(token.is_whitespace\\n                                        or token.ttype in T.Comment\\n                                        for token in self.tokens):\\n                self._pending_begin = True\\n            return 0\"],[\"G\",39,49,\"            if self._case_depth:\\n                self._case_depth -= 1\\n            else:\\n                self._begin_depth = max(0, self._begin_depth - 1)\\n            return -1\\n\\n        if (unified in ('IF', 'FOR', 'WHILE', 'CASE')\\n                and self._begin_depth > 0):\\n            if unified == 'CASE':\\n                self._case_depth += 1\\n            return 1\"],[\"H\",2,2,\"        self._case_depth = 0\\n        self._pending_begin = False\"],[\"I\",15,16,\"            # A bare BEGIN opens a block only when followed by a body.\\n            if (self._pending_begin and ttype not in T.Whitespace\\n                    and ttype not in T.Comment):\\n                self._pending_begin = False\\n                opener_tail = value.split(None, 1)[0].upper()\\n                if opener_tail not in (';', 'TRANSACTION', 'WORK', 'DEFERRED',\\n                                       'IMMEDIATE', 'EXCLUSIVE'):\\n                    self._begin_depth += 1\\n                    self.level += 1\\n\\n            # Change current split level (increase, decrease or remain equal)\\n            self.level += self._change_splitlevel(ttype, value)\"]]}",
+      "ask": [
+        "GHI",
+        "235"
+      ],
+      "decisions": {
+        "11": "shown",
+        "12": "shown",
+        "1G": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "caa2d452193786818524fa4370c40cb9d845cb910a81b6dc073023bec53fd1b4",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "saved",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "25": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PL3",
+        "25K"
+      ],
+      "decisions": {
+        "02": "anchor_changed",
+        "13": "anchor_changed",
+        "1L": "retained",
+        "1P": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "aebfcee715642369e7ab840d6ec40191572b7b26eda9208dd1db4549bcc66c53",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "calls",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "26": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    originals = iter(original_data)\\n                    data = [\\n                        processor(item, next(originals, None), many=many, **kwargs)\\n                        for item in data\\n                    ]\"]]}",
+      "ask": [
+        "PNM",
+        "23D"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "ef82cd14eba117c4c7bb94df52824295796bcbade41f759f25a2e92146be8644",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "27": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PLN",
+        "235"
+      ],
+      "decisions": {
+        "02": "shown",
+        "13": "shown",
+        "1L": "shown",
+        "1P": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "00e841bd43d392a4c19f4b5156a1d6f2ed27cfb971c7d97dc5a23743e468c426",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    },
+    "28": {
+      "answer": "{\"edits\":[[\"G\",32,35,\"            return 1\"],[\"G\",46,46,\"                and self._begin_depth > 0):\"],[\"I\",2,2,\"        pending_begin = False\\n\"],[\"I\",15,16,\"            # A bare BEGIN can open a transaction or a compound statement.\\n            if pending_begin and ttype not in T.Whitespace and ttype not in T.Comment:\\n                if value != ';' and value.upper().split()[0] not in (\\n                        'TRANSACTION', 'WORK', 'DEFERRED', 'IMMEDIATE', 'EXCLUSIVE'):\\n                    self.level += self._change_splitlevel(T.Keyword, 'BEGIN')\\n                pending_begin = False\\n\\n            if (ttype in T.Keyword and value.upper() == 'BEGIN'\\n                    and not self._is_create and self._begin_depth == 0):\\n                pending_begin = True\\n            else:\\n                self.level += self._change_splitlevel(ttype, value)\"]]}",
+      "ask": [
+        "GHI",
+        "125"
+      ],
+      "decisions": {
+        "11": "anchor_changed",
+        "12": "anchor_changed",
+        "1G": "anchor_changed"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "ae4d242af1d01b00cf5d4e1583b647652389655241e0a5ec299f671809b30b94",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "calls",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "29": {
+      "answer": "{\"edits\":[[\"N\",10,13,\"                    from itertools import chain, repeat\\n\\n                    data = [\\n                        processor(item, original, many=many, **kwargs)\\n                        for item, original in zip(\\n                            data, chain(original_data, repeat(None))\\n                        )\\n                    ]\"]]}",
+      "ask": [
+        "PN3",
+        "M26"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "ef82cd14eba117c4c7bb94df52824295796bcbade41f759f25a2e92146be8644",
+      "parents": [
+        "03",
+        "25"
+      ],
+      "policy": "cold",
+      "repo": "marshmallow-code/marshmallow",
+      "snapshot": "5e277ad1b886c4c75850a11dd95aaf5a906357a8f59c4d05ef213123c164083e"
+    },
+    "30": {
+      "answer": "{\"edits\":[[\"G\",32,35,\"            return 1\"],[\"G\",45,46,\"        if (unified in ('IF', 'FOR', 'WHILE', 'CASE')\\n                and self._begin_depth > 0):\"],[\"I\",2,2,\"        transaction_modifiers = {'TRANSACTION', 'WORK', 'DEFERRED',\\n                                 'IMMEDIATE', 'EXCLUSIVE'}\\n        transaction_opener = None\\n\"],[\"I\",14,14,\"                transaction_opener = None\\n\\n            if (transaction_opener is not False\\n                    and ttype not in T.Whitespace and ttype not in T.Comment):\\n                if transaction_opener is None:\\n                    transaction_opener = (ttype in T.Keyword\\n                                          and value.upper() == 'BEGIN')\\n                elif ttype is T.Punctuation and value == ';':\\n                    # A bare BEGIN or transaction opener has no compound body.\\n                    self._begin_depth -= 1\\n                    self.level -= 1\\n                    transaction_opener = False\\n                elif not set(value.upper().split()) <= transaction_modifiers:\\n                    transaction_opener = False\\n\"]]}",
+      "ask": [
+        "GHI",
+        "235"
+      ],
+      "decisions": {},
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "f8dc3762721e39259e6cbead6b8001e4b70ccad4ec6d2c13adea921b3ff9ab90",
+      "parents": [
+        "02",
+        "40"
+      ],
+      "policy": "cold",
+      "repo": "andialbrecht/sqlparse",
+      "snapshot": "9e32c3198fde4f76805c431a67909a066bef9df5ed44cac54667a6b47125249e"
+    },
+    "31": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "PL2",
+        "3K6"
+      ],
+      "decisions": {
+        "02": "shown",
+        "13": "shown",
+        "1L": "shown",
+        "1P": "shown"
+      },
+      "fresh": [],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "00e841bd43d392a4c19f4b5156a1d6f2ed27cfb971c7d97dc5a23743e468c426",
+      "parents": [
+        "01",
+        "16"
+      ],
+      "policy": "saved",
+      "repo": "msiemens/tinydb",
+      "snapshot": "6afc10f19f7163a55bacda57c571ee5ddc8035fa73140f0fa56557519a6aa0c3"
+    }
+  }
+}

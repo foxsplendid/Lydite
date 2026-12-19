@@ -1,0 +1,359 @@
+{
+  "effort": "medium",
+  "plan_sha256": "4f528496c9fef2e49c32e660588b4288c9011df9f73da6925a7886d12a42af93",
+  "sessions": {
+    "00": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LAB",
+        "HIJ"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "42eaf87e7ef33ae26977218821a9080e529396db62c9cb607cfb6d08f38c18c6",
+      "policy": "relevant",
+      "state": "intact"
+    },
+    "01": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LAB",
+        "3GF"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "22ca2d5a082fa86107dc9f9807cdf52668c32ebbb8197dc4231e1bccd0e5a6de",
+      "policy": "other",
+      "state": "intact"
+    },
+    "02": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: False)()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "GHF"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "28f292c07292c8bb5c36fcffba50a46ad38b41da74cf493b5ddc80a35e21635a",
+      "policy": "cold",
+      "state": "search"
+    },
+    "03": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if getattr(cond, 'is_cacheable', lambda: True)():\"]]}",
+      "ask": [
+        "L3H",
+        "IJB"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "c9818fd5062e877f8aa39134efcd2e71c6c3800e259a8f2bf8ed4cd362842bd1",
+      "policy": "relevant",
+      "state": "search"
+    },
+    "04": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: True)()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LHJ",
+        "3IA"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "c9818fd5062e877f8aa39134efcd2e71c6c3800e259a8f2bf8ed4cd362842bd1",
+      "policy": "relevant",
+      "state": "search"
+    },
+    "05": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "L3A",
+        "12B"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "88232195fe7ffd468dedcbf85407764bdefaaf4eb736ed9e4caf8f499d785c79",
+      "policy": "checks",
+      "state": "composition"
+    },
+    "06": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LAB",
+        "GF3"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "09d7b20316ea22cbd444d74bf202792a2fdaa1fc00978606ef955895f9da643b",
+      "policy": "other",
+      "state": "composition"
+    },
+    "07": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        is_cacheable = getattr(cond, 'is_cacheable', lambda: False)()\\n        if is_cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if is_cacheable:\"]]}",
+      "ask": [
+        "LAG",
+        "BFO"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "92758f459d3614426dd5f8f79807a311e78b9e0f3a524ee7b619c4c9487f5f84",
+      "policy": "other",
+      "state": "search"
+    },
+    "08": {
+      "answer": "{\"edits\":[[\"L\",1,9,\"        # Only cache cacheable queries.\\n        #\"],[\"L\",21,23,\"        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',\\n                                                   lambda: True)\\n        cacheable = is_cacheable()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "FGO"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "09d7b20316ea22cbd444d74bf202792a2fdaa1fc00978606ef955895f9da643b",
+      "policy": "other",
+      "state": "composition"
+    },
+    "09": {
+      "answer": "{\"edits\":[[\"L\",1,8,\"        # Only use the query cache for cacheable, hashable queries.\"],[\"L\",23,24,\"        cacheable = is_cacheable()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"]]}",
+      "ask": [
+        "L3G",
+        "ABO"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "4468f3402e0bb737bed3ba93b0c75b989b174cbb2112618d49093a10f7113e7c",
+      "policy": "checks",
+      "state": "intact"
+    },
+    "10": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if not hasattr(cond, 'is_cacheable') or cond.is_cacheable():\"],[\"H\",2,2,\"                             ('and', frozenset([self._hash, other._hash]))\\n                             if self.is_cacheable() and other.is_cacheable() else None)\"]]}",
+      "ask": [
+        "L3A",
+        "BGH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "33654e1a89c68b4be6775c55b0024267ad9915bf4969a1e82a37db71a581881b",
+      "policy": "checks",
+      "state": "both"
+    },
+    "11": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: False)()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "CFG"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "4a31e3f63203d65827babc50d59cd85b004db8b60c9265e7423e51b7b107b919",
+      "policy": "other",
+      "state": "both"
+    },
+    "12": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if not hasattr(cond, 'is_cacheable') or cond.is_cacheable():\"]]}",
+      "ask": [
+        "LAB",
+        "G23"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "92758f459d3614426dd5f8f79807a311e78b9e0f3a524ee7b619c4c9487f5f84",
+      "policy": "other",
+      "state": "search"
+    },
+    "13": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: False)()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "123",
+        "L",
+        "GO"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "463829d6769df4dcae20bc1b4c0b565f1310b238bc21e69ea394db48e6a5e00f",
+      "policy": "cold",
+      "state": "both"
+    },
+    "14": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if getattr(cond, 'is_cacheable', lambda: True)():\"],[\"H\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('and', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) and other(value), hashval)\"],[\"I\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('or', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) or other(value), hashval)\"]]}",
+      "ask": [
+        "L3H",
+        "IJG"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "a5e405c8934c2c0a39ba7178dc29631ebc794641cf6b056f94a5f4b0d6d6fa23",
+      "policy": "relevant",
+      "state": "both"
+    },
+    "15": {
+      "answer": "{\"edits\":[[\"L\",1,8,\"        # Only use the cache for cacheable queries.\"],[\"L\",23,23,\"        cacheable = is_cacheable()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "FGO"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "88232195fe7ffd468dedcbf85407764bdefaaf4eb736ed9e4caf8f499d785c79",
+      "policy": "checks",
+      "state": "composition"
+    },
+    "16": {
+      "answer": "{\"edits\":[[\"L\",1,27,\"        # Custom predicates can opt out of caching. By default, preserve\\n        # caching for predicates that can be used as cache keys.\\n        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',\\n                                                   lambda: True)\\n        cacheable = is_cacheable()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        docs = [doc for doc in self if cond(doc)]\\n        if cacheable:\\n            self._query_cache[cond] = docs[:]\\n\\n        return docs\"]]}",
+      "ask": [
+        "L3G",
+        "O2B"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "2931d98da3ea03a718250846eafc6af2eae8f32e89020df02f60b99703a12b8a",
+      "policy": "cold",
+      "state": "composition"
+    },
+    "17": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LAB",
+        "3GH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "2931d98da3ea03a718250846eafc6af2eae8f32e89020df02f60b99703a12b8a",
+      "policy": "cold",
+      "state": "composition"
+    },
+    "18": {
+      "answer": "{\"edits\":[[\"H\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('and', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) and other(value), hashval)\"],[\"I\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('or', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) or other(value), hashval)\"],[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: True)()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LAG",
+        "HIJ"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "a5e405c8934c2c0a39ba7178dc29631ebc794641cf6b056f94a5f4b0d6d6fa23",
+      "policy": "relevant",
+      "state": "both"
+    },
+    "19": {
+      "answer": "{\"edits\":[[\"L\",1,1,\"        cacheable = getattr(cond, 'is_cacheable', lambda: True)()\\n        cached_results = self._query_cache.get(cond) if cacheable else None\"],[\"L\",8,8,\"        if cacheable:\"],[\"H\",2,2,\"                             ('and', frozenset([self._hash, other._hash]))\\n                             if self.is_cacheable() and other.is_cacheable() else None)\"]]}",
+      "ask": [
+        "LAB",
+        "GHF"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "4a31e3f63203d65827babc50d59cd85b004db8b60c9265e7423e51b7b107b919",
+      "policy": "other",
+      "state": "both"
+    },
+    "20": {
+      "answer": "{\"edits\":[[\"L\",1,8,\"        # Only cache cacheable queries.\"],[\"L\",23,23,\"        cacheable = is_cacheable()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"]]}",
+      "ask": [
+        "LGM",
+        "OFB"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "22ca2d5a082fa86107dc9f9807cdf52668c32ebbb8197dc4231e1bccd0e5a6de",
+      "policy": "other",
+      "state": "intact"
+    },
+    "21": {
+      "answer": "{\"edits\":[[\"L\",1,1,\"        cacheable = getattr(cond, 'is_cacheable', lambda: True)()\\n        cached_results = self._query_cache.get(cond) if cacheable else None\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LBG",
+        "A3H"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "28f292c07292c8bb5c36fcffba50a46ad38b41da74cf493b5ddc80a35e21635a",
+      "policy": "cold",
+      "state": "search"
+    },
+    "22": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if getattr(cond, 'is_cacheable', lambda: True)():\"]]}",
+      "ask": [
+        "LAB",
+        "3G2"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "463829d6769df4dcae20bc1b4c0b565f1310b238bc21e69ea394db48e6a5e00f",
+      "policy": "cold",
+      "state": "both"
+    },
+    "23": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        is_cacheable = getattr(cond, 'is_cacheable', None)\\n        cacheable = is_cacheable is not None and is_cacheable()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "L3A",
+        "BO2"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "33654e1a89c68b4be6775c55b0024267ad9915bf4969a1e82a37db71a581881b",
+      "policy": "checks",
+      "state": "both"
+    },
+    "24": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "LAB",
+        "GHI"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "7b97525c494d11d1bd7322e99596870106bcf94dfdc0844fc3a3313bfd33385f",
+      "policy": "cold",
+      "state": "intact"
+    },
+    "25": {
+      "answer": "{\"edits\":[[\"L\",1,23,\"        # Custom predicates can opt out of caching. Otherwise, keep the\\n        # default of caching predicates with a stable hash.\\n        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',\\n                                                   lambda: True)\\n        cacheable = is_cacheable()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "FGH"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "7b97525c494d11d1bd7322e99596870106bcf94dfdc0844fc3a3313bfd33385f",
+      "policy": "cold",
+      "state": "intact"
+    },
+    "26": {
+      "answer": "{\"edits\":[[\"H\",2,2,\"                             ('and', frozenset([self._hash, other._hash]))\\n                             if self.is_cacheable() and other.is_cacheable() else None)\"],[\"I\",2,2,\"                             ('or', frozenset([self._hash, other._hash]))\\n                             if self.is_cacheable() and other.is_cacheable() else None)\"]]}",
+      "ask": [
+        "LHI",
+        "JGB"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "dfd678f258a012da3fdcab1140f4e4950b1cbde2308f8323763e4592a87995cc",
+      "policy": "relevant",
+      "state": "composition"
+    },
+    "27": {
+      "answer": "{\"edits\":[[\"L\",8,8,\"        if not hasattr(cond, 'is_cacheable') or cond.is_cacheable():\"]]}",
+      "ask": [
+        "L3B",
+        "AG2"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "3d324496ebffe0d3d4eee899ef7d4cb6092f5d35f0a278094159027a0611de88",
+      "policy": "checks",
+      "state": "search"
+    },
+    "28": {
+      "answer": "{\"edits\":[[\"L\",1,8,\"        # Only look up and store cacheable queries.\"],[\"L\",21,25,\"        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',\\n                                                   lambda: True)\\n        cacheable = is_cacheable()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        # Perform the search by applying the query to all documents\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\\n            self._query_cache[cond] = docs[:]\"]]}",
+      "ask": [
+        "LAG",
+        "HIJ"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "42eaf87e7ef33ae26977218821a9080e529396db62c9cb607cfb6d08f38c18c6",
+      "policy": "relevant",
+      "state": "intact"
+    },
+    "29": {
+      "answer": "{\"edits\":[[\"L\",1,3,\"        cacheable = getattr(cond, 'is_cacheable', lambda: True)()\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\"],[\"L\",8,8,\"        if cacheable:\"]]}",
+      "ask": [
+        "LAB",
+        "FGM"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "3d324496ebffe0d3d4eee899ef7d4cb6092f5d35f0a278094159027a0611de88",
+      "policy": "checks",
+      "state": "search"
+    },
+    "30": {
+      "answer": "{\"edits\":[[\"L\",1,23,\"        # Keep hashable custom predicates cacheable by default.\\n        is_cacheable: Callable[[], bool] = getattr(cond, 'is_cacheable',\\n                                                   lambda: True)\\n        cacheable = is_cacheable()\\n        if cacheable:\\n            try:\\n                hash(cond)\\n            except TypeError:\\n                cacheable = False\\n\\n        if cacheable:\\n            cached_results = self._query_cache.get(cond)\\n            if cached_results is not None:\\n                return cached_results[:]\\n\\n        docs = [doc for doc in self if cond(doc)]\\n\\n        if cacheable:\"],[\"H\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('and', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) and other(value),\\n                             hashval)\"],[\"I\",1,2,\"        hashval = None\\n        if self.is_cacheable() and other.is_cacheable():\\n            hashval = ('or', frozenset([self._hash, other._hash]))\\n        return QueryInstance(lambda value: self(value) or other(value),\\n                             hashval)\"]]}",
+      "ask": [
+        "LAH",
+        "IJG"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "dfd678f258a012da3fdcab1140f4e4950b1cbde2308f8323763e4592a87995cc",
+      "policy": "relevant",
+      "state": "composition"
+    },
+    "31": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "L3B",
+        "AGH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "4468f3402e0bb737bed3ba93b0c75b989b174cbb2112618d49093a10f7113e7c",
+      "policy": "checks",
+      "state": "intact"
+    }
+  }
+}

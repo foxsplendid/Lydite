@@ -1,0 +1,248 @@
+{
+  "effort": "medium",
+  "protocol_sha256": "cb90c43e40a59525e7034053135ec1891d0df036ed855aaa0acb06e142111417",
+  "sessions": {
+    "00": {
+      "answer": "{\"edits\":[[\"C\",40,40,\"                from .fields import List, Tuple\\n                if isinstance(field_obj, (Nested, List, Tuple)):\"],[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"]]}",
+      "ask": [
+        "JKC",
+        "12F"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "5792388be76543a38593f17170fe0be1db958e1a1f040730c278cf60077b60ac",
+      "policy": "cold",
+      "state": "sequences"
+    },
+    "01": {
+      "answer": "{\"edits\":[[\"C\",40,41,\"                from .fields import List, Mapping as MappingField, Tuple\\n                if isinstance(field_obj, (Nested, List, Tuple, MappingField)):\"],[\"L\",15,15,\"                    keys[key] = self.key_container.deserialize(key, **kwargs)\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "LJK",
+        "CFH"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "4c87b595a76e8fccf60a3bb386e674e90b4d89907117b930a19b6f112f0a11ed",
+      "policy": "joint",
+      "state": "mapping"
+    },
+    "02": {
+      "answer": "{\"edits\":[[\"C\",40,40,\"                if partial is not None:\"]]}",
+      "ask": [
+        "JKL",
+        "CHF"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "3be00774dd78eea13cd01526987a2c54a458d2fef46ac3cf3b1e6c6b658094ca",
+      "policy": "cold",
+      "state": "schema_reverted"
+    },
+    "03": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "f5154542ddedf04936375084739209829a6c1fe3d1dfc76d82bfa7066745ed39",
+      "policy": "joint",
+      "state": "fields_reverted"
+    },
+    "04": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "f5154542ddedf04936375084739209829a6c1fe3d1dfc76d82bfa7066745ed39",
+      "policy": "joint",
+      "state": "fields_reverted"
+    },
+    "05": {
+      "answer": "{\"edits\":[[\"C\",1,1,\"        from .fields import List, Mapping as MappingField, Tuple\\n\\n        index = index if index_errors else None\"],[\"C\",40,40,\"                if isinstance(field_obj, (Nested, List, Tuple, MappingField)):\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "875e54f9c1a06df15bbd3213f855cdde7bd1f97fd4a78dcc51eabed89f3f8a45",
+      "policy": "field",
+      "state": "schema_reverted"
+    },
+    "06": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "9d044a1378b39422d789ff3f480a730d7b37874d1f3207b29ed22a384eed4fa6",
+      "policy": "cold",
+      "state": "intact"
+    },
+    "07": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "JKL",
+        "123"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "e529c5a47f6054a4e2dcd277f36797a0282e3190e20d17c5227deccf3bc2827c",
+      "policy": "joint",
+      "state": "intact"
+    },
+    "08": {
+      "answer": "{\"edits\":[[\"C\",40,51,\"                if partial_is_collection:\\n                    prefix = field_name + '.'\\n                    len_prefix = len(prefix)\\n                    sub_partial = [\\n                        f[len_prefix:]\\n                        for f in partial if f.startswith(prefix)\\n                    ]\\n                else:\\n                    sub_partial = partial\\n                d_kwargs['partial'] = sub_partial\"]]}",
+      "ask": [
+        "JKL",
+        "CFI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "21f2d209e3fd0e146c3633806c92838e720686e0bda99e95bad985b70aafe9ad",
+      "policy": "joint",
+      "state": "schema_reverted"
+    },
+    "09": {
+      "answer": "{\"edits\":[[\"C\",40,51,\"                if partial_is_collection:\\n                    prefix = field_name + '.'\\n                    len_prefix = len(prefix)\\n                    sub_partial = [\\n                        f[len_prefix:]\\n                        for f in partial if f.startswith(prefix)\\n                    ]\\n                else:\\n                    sub_partial = partial\\n                d_kwargs['partial'] = sub_partial\"]]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "3be00774dd78eea13cd01526987a2c54a458d2fef46ac3cf3b1e6c6b658094ca",
+      "policy": "cold",
+      "state": "schema_reverted"
+    },
+    "10": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "e525576f2a0ef609dd4db929891afd64aa7c61b8930492e9eee76cb178029455",
+      "policy": "cold",
+      "state": "fields_reverted"
+    },
+    "11": {
+      "answer": "{\"edits\": []}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "9d044a1378b39422d789ff3f480a730d7b37874d1f3207b29ed22a384eed4fa6",
+      "policy": "cold",
+      "state": "intact"
+    },
+    "12": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "e529c5a47f6054a4e2dcd277f36797a0282e3190e20d17c5227deccf3bc2827c",
+      "policy": "joint",
+      "state": "intact"
+    },
+    "13": {
+      "answer": "{\"edits\":[[\"C\",1,1,\"        from .fields import List, Mapping as MappingField, Tuple\\n\\n        index = index if index_errors else None\"],[\"C\",40,40,\"                if isinstance(field_obj, (Nested, List, Tuple, MappingField)):\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "21f2d209e3fd0e146c3633806c92838e720686e0bda99e95bad985b70aafe9ad",
+      "policy": "joint",
+      "state": "schema_reverted"
+    },
+    "14": {
+      "answer": "{\"edits\":[[\"C\",24,24,\"            from marshmallow.fields import List, Mapping as MappingField, Tuple\\n\\n            partial_is_collection = is_collection(partial)\"],[\"C\",40,41,\"                if isinstance(field_obj, (Nested, List, Tuple, MappingField)):\\n                    # Forward partial loading options to nested fields.\"]]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "875e54f9c1a06df15bbd3213f855cdde7bd1f97fd4a78dcc51eabed89f3f8a45",
+      "policy": "field",
+      "state": "schema_reverted"
+    },
+    "15": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "e525576f2a0ef609dd4db929891afd64aa7c61b8930492e9eee76cb178029455",
+      "policy": "cold",
+      "state": "fields_reverted"
+    },
+    "16": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "996ce53f12d7032399916b7d1d95c1ae02e975bff32a7d2ec77ee21756604347",
+      "policy": "issue",
+      "state": "intact"
+    },
+    "17": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",15,15,\"                    keys[key] = self.key_container.deserialize(key, **kwargs)\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CFI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "645afe70fe8d41f18e53ffabd45de391948c999503f0ca70437e0cd8000dcc4b",
+      "policy": "issue",
+      "state": "fields_reverted"
+    },
+    "18": {
+      "answer": "{\"edits\":[[\"C\",40,40,\"                from .fields import List, Tuple, Mapping as MappingField\\n                if isinstance(field_obj, (Nested, List, Tuple, MappingField)):\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "d7670dd4f2eaa81acd586016138d818ca67e0dc604d735c61258c3c4f4a97f63",
+      "policy": "issue",
+      "state": "schema_reverted"
+    },
+    "19": {
+      "answer": "{\"edits\":[[\"C\",24,24,\"            from .fields import List, Mapping as MappingField, Tuple\\n\\n            partial_is_collection = is_collection(partial)\"],[\"C\",40,41,\"                if isinstance(field_obj, Nested) or (\\n                    (partial is True or partial_is_collection)\\n                    and isinstance(field_obj, (List, Tuple, MappingField))\\n                ):\\n                    # Allow partial loading of nested schemas.\"]]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "d7670dd4f2eaa81acd586016138d818ca67e0dc604d735c61258c3c4f4a97f63",
+      "policy": "issue",
+      "state": "schema_reverted"
+    },
+    "20": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "JKL",
+        "CHI"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "996ce53f12d7032399916b7d1d95c1ae02e975bff32a7d2ec77ee21756604347",
+      "policy": "issue",
+      "state": "intact"
+    },
+    "21": {
+      "answer": "{\"edits\":[[\"J\",8,8,\"                result.append(self.container.deserialize(each, **kwargs))\"],[\"K\",11,11,\"                result.append(container.deserialize(each, **kwargs))\"],[\"L\",15,15,\"                    keys[key] = self.key_container.deserialize(key, **kwargs)\"],[\"L\",28,28,\"                    deser_val = self.value_container.deserialize(val, **kwargs)\"]]}",
+      "ask": [
+        "JKL",
+        "CFH"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "645afe70fe8d41f18e53ffabd45de391948c999503f0ca70437e0cd8000dcc4b",
+      "policy": "issue",
+      "state": "fields_reverted"
+    }
+  }
+}

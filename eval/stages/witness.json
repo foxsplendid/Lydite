@@ -1,0 +1,138 @@
+{
+  "effort": "medium",
+  "protocol_sha256": "57c7de8e30b9156a4c49b7be48e4d7002d766e4c6234a6eeaffc355b9556d176",
+  "sessions": {
+    "00": {
+      "answer": "{\"edits\":[[\"N\",2,2,\"            prereleases = self.prereleases or self._prereleases\"]]}",
+      "ask": [
+        "INE",
+        "M31"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "0ea4386ba20dcadeeb6ab617c183fa8b0e9adc0f2e79f85e57aa38af7c81bded",
+      "policy": "measured",
+      "state": "open"
+    },
+    "01": {
+      "answer": "{\"edits\":[[\"N\",8,8,\"            if prereleases is not None or self.prereleases:\"]]}",
+      "ask": [
+        "INK",
+        "1J3"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "37b39d33ae9949a0c0b6f3af8109e39456351e8f24e0c480b8cba3eed6e32503",
+      "policy": "cold",
+      "state": "open"
+    },
+    "02": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "NIE",
+        "Q23"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "bad457ee9be4499cc2945adde2e1d5ebe1b52c585a62e0958945d97761f6d2ce",
+      "policy": "verified",
+      "state": "fixed"
+    },
+    "03": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "IN3",
+        "126"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "5e74365b9ec6125c2e99d7a7710de9e02a14809afe0790d7234887045d57da05",
+      "policy": "stale",
+      "state": "fixed"
+    },
+    "04": {
+      "answer": "{\"edits\":[]}",
+      "ask": [
+        "INE",
+        "12Q"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "8b852dc3825c0e8f37858725bace8ead8ec854a854ec1a8ef352819062076ad5",
+      "policy": "cold",
+      "state": "fixed"
+    },
+    "05": {
+      "answer": "{\"edits\":[[\"N\",2,2,\"            prereleases = self._prereleases\\n            if prereleases is None and self.prereleases:\\n                prereleases = True\"]]}",
+      "ask": [
+        "IKN",
+        "136"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "0ea4386ba20dcadeeb6ab617c183fa8b0e9adc0f2e79f85e57aa38af7c81bded",
+      "policy": "measured",
+      "state": "open"
+    },
+    "06": {
+      "answer": "{\"edits\":[[\"N\",4,4,\"        if self._specs:\\n            if prereleases is None and self.prereleases:\\n                prereleases = True\"]]}",
+      "ask": [
+        "INE",
+        "1MF"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "37b39d33ae9949a0c0b6f3af8109e39456351e8f24e0c480b8cba3eed6e32503",
+      "policy": "cold",
+      "state": "open"
+    },
+    "07": {
+      "answer": "{\"edits\":[[\"N\",8,8,\"            if prereleases is not None or self.prereleases:\"]]}",
+      "ask": [
+        "INE",
+        "JKM"
+      ],
+      "model": "gpt-6.3-astra",
+      "packet_sha256": "f46c61a727b0349b2ae96dc31e404c58ae0880c6b05d34c9ddf7db15bd4a7d7b",
+      "policy": "verified",
+      "state": "open"
+    },
+    "08": {
+      "answer": "{\"edits\":[[\"N\",2,2,\"            prereleases = self._prereleases\\n            if prereleases is None and self.prereleases:\\n                prereleases = True\"]]}",
+      "ask": [
+        "KNI",
+        "F3E"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "8b852dc3825c0e8f37858725bace8ead8ec854a854ec1a8ef352819062076ad5",
+      "policy": "cold",
+      "state": "fixed"
+    },
+    "09": {
+      "answer": "{\"edits\":[[\"N\",1,2,\"        if prereleases is None:\\n            prereleases = self._prereleases\\n            if prereleases is None and self.prereleases:\\n                prereleases = True\"]]}",
+      "ask": [
+        "KNH",
+        "IJ3"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "bad457ee9be4499cc2945adde2e1d5ebe1b52c585a62e0958945d97761f6d2ce",
+      "policy": "verified",
+      "state": "fixed"
+    },
+    "10": {
+      "answer": "{\"edits\":[[\"I\",10,10,\"        operator = self.operator\\n        operator_callable = self._get_operator(operator)\"],[\"I\",16,16,\"            if operator == \\\"===\\\":\\n                matches = str(version).lower() == self.version.lower()\\n            else:\\n                matches = operator_callable(parsed_version, self.version)\\n            if matches:\"]]}",
+      "ask": [
+        "NK2",
+        "I3H"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "5e74365b9ec6125c2e99d7a7710de9e02a14809afe0790d7234887045d57da05",
+      "policy": "stale",
+      "state": "fixed"
+    },
+    "11": {
+      "answer": "{\"edits\":[[\"N\",3,3,\"        if prereleases is None:\\n            for spec in self._specs:\\n                try:\\n                    if spec.prereleases:\\n                        prereleases = True\\n                        break\\n                except InvalidVersion:\\n                    # Arbitrary equality can use a non-PEP 440 spelling.\\n                    continue\\n\"]]}",
+      "ask": [
+        "INK",
+        "123"
+      ],
+      "model": "gpt-6.2-sol",
+      "packet_sha256": "f46c61a727b0349b2ae96dc31e404c58ae0880c6b05d34c9ddf7db15bd4a7d7b",
+      "policy": "verified",
+      "state": "open"
+    }
+  }
+}
