@@ -456,7 +456,7 @@ def _revalidate_entry_tx(
     }
 
 
-def _task_targets(root, con, project, task, ids):
+def _task_targets(root, con, project, task, ids, *, compact=False):
     """Recheck the same complete chains as the reader, inside the review transaction."""
     from lydite import fold_plan, folding
 
@@ -465,7 +465,7 @@ def _task_targets(root, con, project, task, ids):
         raise ReviewSafetyError("Task approval requires an open task in the specified project")
     reasons = Counter()
     candidates = fold_plan._resume_candidates(
-        root, con, project, task, json.loads(row[0]), reasons, mode="review",
+        root, con, project, task, json.loads(row[0]), reasons, mode="review", compact=compact,
     )
     if reasons["history_limit"]:
         raise ReviewSafetyError("Task history limit exceeded. Review the project before starting a new task.")
@@ -513,8 +513,11 @@ def apply_review_actions(
     snapshot: str | None = None,
     reviewer: str = "owner",
     for_task: str | None = None,
+    compact: bool = False,
 ) -> dict:
     """Apply batch confirm/reject/revalidate actions atomically inside one SQLite transaction."""
+    if type(compact) is not bool or (compact and for_task is None):
+        raise ReviewSafetyError("--compact requires --for-task and explicit --confirm targets")
     if confirm_all and (not project or not kind):
         raise ReviewSafetyError(
             "--confirm-all requires explicit --project and --kind (bare --confirm-all is refused)"
@@ -578,7 +581,7 @@ def apply_review_actions(
             results: list[dict] = []
             targets = {}
             if for_task is not None:
-                targets = _task_targets(data_root, con, project, for_task, confirm_ids)
+                targets = _task_targets(data_root, con, project, for_task, confirm_ids, compact=compact)
                 if kind and any(target["kind"] != kind for target in targets.values()):
                     raise ReviewSafetyError("Approval target does not match the specified kind")
                 confirm_ids = [eid for eid in confirm_ids if targets[eid]["state"] == "draft"]

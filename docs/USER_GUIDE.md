@@ -94,7 +94,7 @@ The MCP equivalents are `fold_context` and `get_continuation_frame`. The host de
 On `develop`, the host can opt into read-only recovery. Use a separate `LYDITE_HOME` and a registered test project. Suppose `issue.txt` in the root of `my-repo` contains just `Preserve sort order.` with an optional final newline. This example records the literal contents and later resumes without carrying an entry ID.
 
 ```sh
-echo '{"project":"my-repo","task_id":"sort","fold_key":"sort-1","summary":"Read the request.","candidate_entries":[{"kind":"fact","origin":"tool_verified","text":"Preserve sort order.","anchors":[{"anchor_kind":"file_blob","rel_path":"issue.txt"}]}]}' | python -m lydite fold checkpoint - --session session-b
+echo '{"project":"my-repo","task_id":"sort","fold_key":"sort-1","summary":"Read the request.","candidate_entries":[{"kind":"fact","name":"ordering","origin":"tool_verified","text":"Preserve sort order.","anchors":[{"anchor_kind":"file_blob","rel_path":"issue.txt"}]}]}' | python -m lydite fold checkpoint - --session session-b
 python -m lydite fold resume --project my-repo --task-id sort --json
 ```
 
@@ -102,7 +102,7 @@ The MCP equivalent is `resume_task` with `{"project":"my-repo","task_id":"sort"}
 
 The default `draft` view accepts only directly sourced `tool_verified` fact or state drafts. Except for the explicit requirement chains below, they must be unlinked. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code and tests it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
 
-Conflicting named values require review. If a required checkpoint snapshot is unavailable or more than 40 active checkpoints contain proposals, the reader withholds the history. Archive preview and execution now preserve superseded retractions linked to pending drafts. Review the affected draft before reopening such a retraction. Links already lost to earlier archives cannot be reconstructed by this change.
+Conflicting named values require review. A missing checkpoint snapshot blocks recovery. The default reader also withholds history above 40 active checkpoints containing proposals. Archive preview and execution preserve superseded retractions linked to pending drafts. Review the affected draft before reopening such a retraction. Links already lost to earlier archives cannot be reconstructed by this change.
 
 ### Approve a reviewed record for one task
 
@@ -120,7 +120,23 @@ For MCP use `resume_task` with `{"project":"my-repo","view":"approved"}`. There 
 
 - `ready` can be partial. Use only the returned records, subject to the current request. Never treat a count in `withheld` as permission to change behavior.
 - `needs_review` requires checking the current decision or evidence. `empty` means no record was selected. Neither authorizes a default or a fallback to older drafts. An unchanged file cannot reveal an unrecorded change of intent.
-- The structured response for an open task reports `remaining_proposal_checkpoints`. At zero, plan a reviewed task boundary before adding another checkpoint with proposals. Empty checkpoints consume no slots. Over the limit, recovery and new task approvals stop. A new task needs fresh evidence and approval.
+- The default approved response for an open task reports `remaining_proposal_checkpoints`. At zero, use explicit compact recovery or plan a reviewed task boundary. Empty checkpoints consume no slots. A new task needs fresh evidence and approval.
+
+### Recover a single topic or continue a long task
+
+When only one named fact or state is needed, ask for that exact slot. Both options are independent and require the approved view.
+
+```sh
+python -m lydite fold resume --project my-repo --task-id sort --view approved --topic fact:ordering --compact --json
+```
+
+The corresponding MCP arguments are `{"project":"my-repo","task_id":"sort","view":"approved","topic":"fact:ordering","compact":true}`. Use `state:NAME` for a state. There is no fuzzy match, wildcard, fallback to other topics or lookup by entry ID. Omit the topic to include unnamed decisions. The host chooses whether to request a topic. Treat a missing topic as a reason to check the current request or ask the owner.
+
+The reader still scans every checkpoint and checks for missing entries and withdrawal markers outside the topic. Only matching claims require file verification. Each relevant predecessor must still verify. The text for a topic carries its name, origin and current body. IDs remain in `retained_ids`. The normal record and text limits still apply.
+
+For a longer task, `--compact` verifies up to 800 proposal references in total, including repeated IDs and unrelated topics. The default 40 checkpoints can each contain up to 20 proposals. Compact mode spreads that same worst-case proposal count over smaller checkpoints. It replaces older linked bodies with temporary proofs while reading. It keeps the original history on disk. Each subsequent read rechecks the evidence. An incomplete or oversized history blocks recovery. `remaining_references` reports unused slots and `compacted_versions` counts verified non-head bodies omitted from the in-memory selection. Neither count grants approval.
+
+To approve a current record on a long task, a local reviewer can add `--compact` to the explicit `review --project my-repo --confirm "$ENTRY_ID" --for-task sort` command. It checks the full history and only approves the requested targets. No automatic grant or new MCP write action is available.
 
 ### Replace, complete or withdraw a task requirement
 

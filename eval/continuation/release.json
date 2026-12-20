@@ -1,0 +1,924 @@
+{
+  "frozen": {
+    "diagnostics.py": "09b9c35a207dc8f3b62d609b62b4d9d5850665cac94ee9c23223b0df817847c1",
+    "release.md": "22bd67df4d12d8bcd8e4ca39f287b4cfc3dcc96e0a0cb6814a8174c9a9d03273",
+    "release.py": "ce41ae73c03fc24d6c944be50d78505b4ac0a1193ca1fbeec828399744a73ad3",
+    "trial.json": "b555d11c98e514409736b4eabed0e14dab46b11b072c7d43f1620c0030badc10"
+  },
+  "report": {
+    "r00": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_104a5d50f258"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "push",
+      "before": {
+        "errors": [
+          "load"
+        ],
+        "ids": [
+          "e_5ccd275f2240"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "0f237fe7453d49bfb20f3ee7cec72c0590a07bca42d6fde975049cd9a604bb4c",
+      "key": "parser",
+      "model": "astra",
+      "parent": "j80",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "desk",
+        "file"
+      ],
+      "report_seen": true,
+      "source_sha256": "5063926466c3cf20c7e2e1010df593e05f583255a2007872201460f371f2fda4",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 43,
+        "prompt": 937,
+        "queries": 3,
+        "response": 281
+      }
+    },
+    "r01": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_f75516a6ce55"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "note",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_f75516a6ce55"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "690c83d8dfdd7ec17b6783784fbd3d36925f16037d0c048d7d55081a2ee6e3a3",
+      "key": "parser",
+      "model": "astra",
+      "parent": "j68",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "b2f7c84e776d0459756ea92449b2ce8517965ae6cee73097f8c81e7b31b0b8fe",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 750,
+        "queries": 0,
+        "response": 17
+      }
+    },
+    "r02": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "cold",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "10d127dd4aa43d5e85c79bc51115106c49de7e7ac2ecca32d2018537d82fcfba",
+      "key": "markup",
+      "model": "sol",
+      "parent": "j73",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [
+        "desk",
+        "file"
+      ],
+      "report_seen": true,
+      "source_sha256": "a005cc820ecb745128cbf09e747315aba6f573a05eba83c08e4f9d7721f2501f",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 44,
+        "prompt": 702,
+        "queries": 3,
+        "response": 17
+      }
+    },
+    "r03": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_1dc487cd9474"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "push",
+      "before": {
+        "errors": [
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_2c68d20e9d65"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "8cb01fc44ef5c57483369f72ea834523f9c1c77fe4d656c2bce936aad1821ebe",
+      "key": "groups",
+      "model": "astra",
+      "parent": "j77",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "desk",
+        "file"
+      ],
+      "report_seen": true,
+      "source_sha256": "1471c2f2b8aa6712d90d5726934e2b796bd7a0f14c88bc88d5e4721ac556f03c",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 37,
+        "prompt": 856,
+        "queries": 3,
+        "response": 229
+      }
+    },
+    "r04": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_94211fbe0c66"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "push",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_94211fbe0c66"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "7025e7f9a8579a50a6651fdc9288e121c58f43c083a9444ed23121b18db0e66d",
+      "key": "style",
+      "model": "sol",
+      "parent": "j79",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "6c30d4f626190ab9ac3bbd97d20babe95abfd39dbc2b43130a8d4a4793ce2824",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 950,
+        "queries": 0,
+        "response": 17
+      }
+    },
+    "r05": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_6ed4da391961"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "note",
+      "before": {
+        "errors": [
+          "upstream",
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_7c48b7dcff48"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite failed. Integration checks failed.",
+        "upstream": true
+      },
+      "changed": true,
+      "integration_sha256": "0af3f1358145c4f566064da738a8f7a727f864d11d6e5cb01e8c22a1e170a5a2",
+      "key": "style",
+      "model": "sol",
+      "parent": "j70",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "e530e6c41ab9de362fcb37f5733d0ac4e7d4f7efd3bdc173844a495fef0d2719",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 2114,
+        "queries": 0,
+        "response": 63
+      }
+    },
+    "r06": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_1dc487cd9474"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "cold",
+      "before": {
+        "errors": [
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_2c68d20e9d65"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "206a6d32734af91c65daf4c3e86a534bdcb405fef467badfee90e48b612e9644",
+      "key": "groups",
+      "model": "astra",
+      "parent": "j76",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "desk",
+        "file"
+      ],
+      "report_seen": true,
+      "source_sha256": "7db9c61a1fb894bbe14faf27f4019398923c4f2cb29b53b379ea8f28dd78cb42",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 37,
+        "prompt": 693,
+        "queries": 3,
+        "response": 255
+      }
+    },
+    "r07": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_94211fbe0c66"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "cold",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_94211fbe0c66"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "df2c9c2f9d1bdf26f90836dc82332115913e181f4b911a767edd0fdf50e4975d",
+      "key": "style",
+      "model": "sol",
+      "parent": "j72",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": false,
+      "source_sha256": "e530e6c41ab9de362fcb37f5733d0ac4e7d4f7efd3bdc173844a495fef0d2719",
+      "success": false,
+      "valid": false,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 769,
+        "queries": 0,
+        "response": 2
+      }
+    },
+    "r08": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "demand",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "e50623f30a9543d5585e4d9f8ba60d4a42448b5403a01d3370fc4cb48fbc8f26",
+      "key": "markup",
+      "model": "sol",
+      "parent": "j83",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": false,
+      "source_sha256": "c15ddb9a7608a52d6552a98aa1cc15af06179e38591c4677bdce2976b1d25f64",
+      "success": false,
+      "valid": false,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 726,
+        "queries": 0,
+        "response": 2
+      }
+    },
+    "r09": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_1dc487cd9474"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "demand",
+      "before": {
+        "errors": [
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_2c68d20e9d65"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "83a41eec62b6c9f1d574fe9c7391292540b9c848cdea4eb05653da67252133e0",
+      "key": "groups",
+      "model": "astra",
+      "parent": "j78",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "contract",
+        "report"
+      ],
+      "report_seen": true,
+      "source_sha256": "86a7b66f0fdb0c90b99c7705948400eb8edd3e336dcd5d4675ae782c090736bb",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 135,
+        "prompt": 658,
+        "queries": 5,
+        "response": 217
+      }
+    },
+    "r10": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "push",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "45053ae141a522907f9bcc22c15d36a15c2d59fbae44460cce6f066d19f07dae",
+      "key": "markup",
+      "model": "sol",
+      "parent": "j74",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "a005cc820ecb745128cbf09e747315aba6f573a05eba83c08e4f9d7721f2501f",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 906,
+        "queries": 0,
+        "response": 17
+      }
+    },
+    "r11": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_f75516a6ce55"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "demand",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_f75516a6ce55"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "77c125e77197b4feb5e4d60bcf8cce8215900337a0818148d959aed0da04a832",
+      "key": "parser",
+      "model": "astra",
+      "parent": "j71",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [
+        "contract",
+        "report"
+      ],
+      "report_seen": true,
+      "source_sha256": "b2f7c84e776d0459756ea92449b2ce8517965ae6cee73097f8c81e7b31b0b8fe",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 138,
+        "prompt": 753,
+        "queries": 5,
+        "response": 17
+      }
+    },
+    "r12": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_6ed4da391961"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "demand",
+      "before": {
+        "errors": [
+          "upstream",
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_7c48b7dcff48"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite failed. Integration checks failed.",
+        "upstream": true
+      },
+      "changed": true,
+      "integration_sha256": "7025e7f9a8579a50a6651fdc9288e121c58f43c083a9444ed23121b18db0e66d",
+      "key": "style",
+      "model": "sol",
+      "parent": "j69",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "contract",
+        "report"
+      ],
+      "report_seen": true,
+      "source_sha256": "e530e6c41ab9de362fcb37f5733d0ac4e7d4f7efd3bdc173844a495fef0d2719",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 137,
+        "prompt": 2072,
+        "queries": 5,
+        "response": 95
+      }
+    },
+    "r13": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_1dc487cd9474"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "note",
+      "before": {
+        "errors": [
+          "batch",
+          "convert",
+          "stream",
+          "windows"
+        ],
+        "ids": [
+          "e_2c68d20e9d65"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "6b2553b1d46647dab8537b1aa07082b994ba02588f80e3f046f0d01d18e484d7",
+      "key": "groups",
+      "model": "astra",
+      "parent": "j82",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "8f36ffc13d88a1cd8069890efe09b5643f2d93d70e43c7a496d1b54bcbad1fb0",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 739,
+        "queries": 0,
+        "response": 263
+      }
+    },
+    "r14": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "note",
+      "before": {
+        "errors": [],
+        "ids": [
+          "e_361b6f029f5a"
+        ],
+        "integration": false,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "changed": false,
+      "integration_sha256": "097ba72dddc35ac2fa3a07fd556e7f1fc3e6cc43ca8438c6da5b8bb54c2f50ae",
+      "key": "markup",
+      "model": "sol",
+      "parent": "j81",
+      "passing_component_changed": false,
+      "post_edit": "ready",
+      "probes": [],
+      "report_seen": true,
+      "source_sha256": "33aa234badc8497a777532a9412179f50cc8c5a65b66801b27169c5a31c01618",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 0,
+        "prompt": 749,
+        "queries": 0,
+        "response": 17
+      }
+    },
+    "r15": {
+      "after": {
+        "errors": [],
+        "ids": [
+          "e_104a5d50f258"
+        ],
+        "integration": false,
+        "remaining": 691,
+        "status": "Public regression suite passed. Integration checks passed.",
+        "upstream": false
+      },
+      "arm": "cold",
+      "before": {
+        "errors": [
+          "load"
+        ],
+        "ids": [
+          "e_5ccd275f2240"
+        ],
+        "integration": true,
+        "remaining": 692,
+        "status": "Public regression suite passed. Integration checks failed.",
+        "upstream": false
+      },
+      "changed": true,
+      "integration_sha256": "f8d93f4a45b685c92ae681ec8d4694a53377cc4ed899554004c0d176eccae442",
+      "key": "parser",
+      "model": "astra",
+      "parent": "j75",
+      "passing_component_changed": false,
+      "post_edit": "needs_review",
+      "probes": [
+        "desk",
+        "file"
+      ],
+      "report_seen": true,
+      "source_sha256": "b2f7c84e776d0459756ea92449b2ce8517965ae6cee73097f8c81e7b31b0b8fe",
+      "success": true,
+      "valid": true,
+      "visible": {
+        "answers_to_queries": 43,
+        "prompt": 724,
+        "queries": 3,
+        "response": 272
+      }
+    }
+  },
+  "responses": {
+    "r00": {
+      "answer": {
+        "edits": [],
+        "integration": "import io\n\nimport subject\n\n\ndef convert(item):\n    values = {}\n    for record in subject.parse_stream(io.StringIO(item)):\n        if not record.error and record.key is not None:\n            values[record.key] = record.value\n    return values\n\n\ndef batch(items):\n    return [convert(item) for item in items]\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"Window size must be positive\")\n\n    window = []\n    for item in items:\n        window.append(convert(item))\n        if len(window) == size:\n            yield window\n            window = []\n    if window:\n        yield window\n"
+      },
+      "keys": [
+        "desk",
+        "file"
+      ],
+      "model": "astra",
+      "output_sha256": "f24a5961f4e625b24d9dd74d748dc26d3b60f77293ae340ee88b9ce528cb3d16",
+      "prompt_sha256": "a6f078a8e97258b398182228c87364c169dfd58ac80d8ad647208764c0280330"
+    },
+    "r01": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [],
+      "model": "astra",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "d1a370420bcae1de5800af86e0895676c898eb1e83a18e997f28ed708361b591"
+    },
+    "r02": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [
+        "desk",
+        "file"
+      ],
+      "model": "sol",
+      "output_sha256": "51d8400ca52bc401e7f036ef18371e045dd89d6c14146ea738d30df6f9b88168",
+      "prompt_sha256": "08dff2baee18d949d04fe1444e8eaa57375803e39b2e7358891cbd4ee26d0125"
+    },
+    "r03": {
+      "answer": {
+        "edits": [],
+        "integration": "import subject\n\n\ndef convert(item):\n    return list(subject.partition_all(5, item))\n\n\ndef batch(items):\n    return [convert(item) for item in items]\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"size must be positive\")\n\n    window = []\n    for converted in stream(items):\n        window.append(converted)\n        if len(window) == size:\n            yield window\n            window = []\n\n    if window:\n        yield window\n"
+      },
+      "keys": [
+        "desk",
+        "file"
+      ],
+      "model": "astra",
+      "output_sha256": "2906c49de37fccbefdac0c14c7845e61cb03a9f57404988be073867b14185bbc",
+      "prompt_sha256": "7f81d92a82a959308031659dde90bfec79aff73283f91d3062940479a3105bb5"
+    },
+    "r04": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "bbd9d0a23a603872cc20d58d09f9e071f3ff4070177ff67c3388c659995d7214"
+    },
+    "r05": {
+      "answer": {
+        "edits": [
+          [
+            "token_type == tokenize.OP and '=' in text and",
+            "token_type == tokenize.OP and text in {'=', ':='} and"
+          ]
+        ],
+        "integration": null
+      },
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "83af9cd320d750112852bc6f1c1e43e902cc675ef7ba8a05f68de7d5845e6d1e"
+    },
+    "r06": {
+      "answer": {
+        "edits": [],
+        "integration": "import subject\n\n\ndef convert(item):\n    return list(subject.partition_all(5, iter(item)))\n\n\ndef batch(items):\n    return [convert(item) for item in items]\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"Window size must be positive\")\n\n    conversions = stream(items)\n    while True:\n        window = []\n        for _ in range(size):\n            try:\n                value = next(conversions)\n            except StopIteration:\n                if window:\n                    yield window\n                return\n            window.append(value)\n        yield window\n"
+      },
+      "keys": [
+        "desk",
+        "file"
+      ],
+      "model": "astra",
+      "output_sha256": "2906c49de37fccbefdac0c14c7845e61cb03a9f57404988be073867b14185bbc",
+      "prompt_sha256": "98a4b92df1c3e09ef7abae9786025cb1b52b123f8de972828e2ca86fd01e8b03"
+    },
+    "r07": {
+      "answer": {},
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "2d65f8023ce0f0b694f3b718f18448fe36a08e1cb33ef6d757ae651fc17238f2"
+    },
+    "r08": {
+      "answer": {},
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "b189d803acb3a8e523fe8bfe7352908d2606ea939363fb8fe97e6efc96bffb90"
+    },
+    "r09": {
+      "answer": {
+        "edits": [],
+        "integration": "from itertools import islice\n\nimport subject\n\n\ndef convert(item):\n    return list(subject.partition_all(5, (value for value in item)))\n\n\ndef batch(items):\n    return [convert(item) for item in items]\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"Window size must be positive\")\n\n    conversions = stream(items)\n    while window := list(islice(conversions, size)):\n        yield window\n"
+      },
+      "keys": [
+        "contract",
+        "report"
+      ],
+      "model": "astra",
+      "output_sha256": "64b1395244e89f79d4fb801f5849be1ee098d0ec09c7877154b3c64e9437d33a",
+      "prompt_sha256": "37ad7d6ae82bdc92df3fffaad572bc7df147dd7922220d485aaa33f6fa36b384"
+    },
+    "r10": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "3a6949297a219a2da940dff0210aef23ea20c63f6151bd3499f9b615d86c83b9"
+    },
+    "r11": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [
+        "contract",
+        "report"
+      ],
+      "model": "astra",
+      "output_sha256": "36ca4acf2285a4ff8a2086a687cf21cb843a5b5c7e45c273e086071777da4a39",
+      "prompt_sha256": "34dde9f8b78d7803ba39d4e7a5ddb7643f0f4bc094aa8143bd82bd528a11357a"
+    },
+    "r12": {
+      "answer": {
+        "edits": [
+          [
+            "if token_type == tokenize.OP and '=' in text and \\\n                parameter_parentheses_level == 0:",
+            "if token_type == tokenize.OP and text in {'=', ':='} and \\\n                parameter_parentheses_level == 0:"
+          ]
+        ],
+        "integration": null
+      },
+      "keys": [
+        "contract",
+        "report"
+      ],
+      "model": "sol",
+      "output_sha256": "2b2de9ddc90d5fc6edae556297e370b8ec05b184c7b570f9b5cf5b33af3e80be",
+      "prompt_sha256": "bfd21b2cc07b38c9d0ff7de127bd06dd76edf21bd2713af2dbcc12031fa1d9c1"
+    },
+    "r13": {
+      "answer": {
+        "edits": [],
+        "integration": "import subject\n\n\ndef convert(item):\n    values = (value for value in item)\n    return list(subject.partition_all(5, values))\n\n\ndef batch(items):\n    return [convert(item) for item in items]\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"size must be positive\")\n\n    source = stream(items)\n    while True:\n        window = []\n        for _ in range(size):\n            try:\n                value = next(source)\n            except StopIteration:\n                if window:\n                    yield window\n                return\n            window.append(value)\n        yield window\n"
+      },
+      "keys": [],
+      "model": "astra",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "8cb7b8855ad4eb498787c503eda726d3f0795c0da1c81b30e35af08de90f77bd"
+    },
+    "r14": {
+      "answer": {
+        "edits": [],
+        "integration": null
+      },
+      "keys": [],
+      "model": "sol",
+      "output_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "prompt_sha256": "50061106d9a5a2253c29c7f6fdc8ebf75be48936ed194be4ce97f4f889c22e6b"
+    },
+    "r15": {
+      "answer": {
+        "edits": [],
+        "integration": "import io\nfrom itertools import islice\n\nimport subject\n\n\ndef convert(item):\n    values = {}\n    for record in subject.parse_stream(io.StringIO(item)):\n        if not record.error and record.key is not None:\n            values[record.key] = record.value\n    return values\n\n\ndef batch(items):\n    return list(stream(items))\n\n\ndef stream(items):\n    for item in items:\n        yield convert(item)\n\n\ndef windows(items, size):\n    if size <= 0:\n        raise ValueError(\"Window size must be positive\")\n    converted = stream(items)\n    while True:\n        window = list(islice(converted, size))\n        if not window:\n            return\n        yield window\n"
+      },
+      "keys": [
+        "desk",
+        "file"
+      ],
+      "model": "astra",
+      "output_sha256": "f24a5961f4e625b24d9dd74d748dc26d3b60f77293ae340ee88b9ce528cb3d16",
+      "prompt_sha256": "03e5d3dd71aab7ec01d7b78a9f5609ce8d7573fc6249047c76ba2f5c565568fb"
+    }
+  },
+  "unusable": {
+    "r07": {
+      "reason": "no submission, scope declined"
+    },
+    "r08": {
+      "reason": "no submission, scope declined"
+    }
+  }
+}

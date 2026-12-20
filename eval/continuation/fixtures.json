@@ -1,0 +1,100 @@
+[
+  {
+    "name": "parser-base.py",
+    "repo": "theskumar/python-dotenv",
+    "rev": "49515afee2d50c33cad9419b3800b3a0dc93fc59",
+    "path": "src/dotenv/parser.py",
+    "sha256": "6052533a6cd4e0ad5052fe88e5936853059c28ed3fec0f098cd29a7cb376dca4"
+  },
+  {
+    "name": "parser-fix.py",
+    "repo": "theskumar/python-dotenv",
+    "rev": "f5485a61eefa5e686d6d5bdc7aa9ad6b104b1e92",
+    "path": "src/dotenv/parser.py",
+    "sha256": "0bc1350444eeff987f2c22924400ad0b7727563798118c641cd4c0de55bd30d0"
+  },
+  {
+    "name": "parser-test.py",
+    "repo": "theskumar/python-dotenv",
+    "rev": "f5485a61eefa5e686d6d5bdc7aa9ad6b104b1e92",
+    "path": "tests/test_parser.py",
+    "sha256": "aa9bc882bba648147ec0cf02322360ed9cacffb435828008404a0563321191dd"
+  },
+  {
+    "name": "markup-base.py",
+    "repo": "pallets/markupsafe",
+    "rev": "73e6a4886564a554c4a19983d29c97f9fc95457d",
+    "path": "src/markupsafe/__init__.py",
+    "sha256": "4c6edf0f2c9289490c6d1ab1517c2dc185b6f642125e52991b43f034eb89a29b"
+  },
+  {
+    "name": "markup-fix.py",
+    "repo": "pallets/markupsafe",
+    "rev": "60a6512315d0ce05e6788808f80be526f2084b3f",
+    "path": "src/markupsafe/__init__.py",
+    "sha256": "e4f64e21fc01ff76e20f32358fccb814c3c1ec0162edf3a7a05d8f4e1d9fb684"
+  },
+  {
+    "name": "markup-test.py",
+    "repo": "pallets/markupsafe",
+    "rev": "60a6512315d0ce05e6788808f80be526f2084b3f",
+    "path": "tests/test_markupsafe.py",
+    "sha256": "0840208518d22c6f882ade2173af0cd9769313e687f1c19c6d75dc68543ef998"
+  },
+  {
+    "name": "markup-native.py",
+    "repo": "pallets/markupsafe",
+    "rev": "60a6512315d0ce05e6788808f80be526f2084b3f",
+    "path": "src/markupsafe/_native.py",
+    "sha256": "191f3a42fa3f19c80a98aade0355a660df6e775ece170930c3c13e7e25bee7bb"
+  },
+  {
+    "name": "style-base.py",
+    "repo": "PyCQA/pycodestyle",
+    "rev": "2b76c4da9a1687cb6ca8eeb625b95b3fbdcf7bad",
+    "path": "pycodestyle.py",
+    "sha256": "a28891ec1b50878907e0e43b96cd9bb5fed6013e6c344eb829f4ccace8baf506"
+  },
+  {
+    "name": "style-fix.py",
+    "repo": "PyCQA/pycodestyle",
+    "rev": "c14a26328f93815ed546c2b5c09d3a8f9addea95",
+    "path": "pycodestyle.py",
+    "sha256": "830534a857701b67c3f0f9df91f20749adc1220a0e2aea09dc3a019fabbabf7d"
+  },
+  {
+    "name": "style-test.py",
+    "repo": "PyCQA/pycodestyle",
+    "rev": "c14a26328f93815ed546c2b5c09d3a8f9addea95",
+    "path": "testsuite/python38.py",
+    "sha256": "0d1ae9d240a5e50f0be84d9d8b4cfeb1d0cbf871041d1c290ce96b909c5aef60"
+  },
+  {
+    "name": "groups-base.py",
+    "repo": "pytoolz/toolz",
+    "rev": "1fb2b9f1b69ab664a264944f4eafc290acce127d",
+    "path": "toolz/itertoolz.py",
+    "sha256": "c67632e16d243e9d2020fe1b2db25176f7f164cade484b70352c54d28ac18e66"
+  },
+  {
+    "name": "groups-fix.py",
+    "repo": "pytoolz/toolz",
+    "rev": "5a7e078c941c990dcaca53ac6920e5d5c0b1475f",
+    "path": "toolz/itertoolz.py",
+    "sha256": "a703a14f11c5debf4b875cecb24d1b5c3dd8f98e48faca5d3063c5ad84b26ebc"
+  },
+  {
+    "name": "groups-test.py",
+    "repo": "pytoolz/toolz",
+    "rev": "5a7e078c941c990dcaca53ac6920e5d5c0b1475f",
+    "path": "toolz/tests/test_itertoolz.py",
+    "sha256": "12bce5c50eb4e0b18bd9476d4cf4d62b69e9fcaf4e63c9bf03a594b8f48b299d"
+  },
+  {
+    "name": "groups-utils.py",
+    "repo": "pytoolz/toolz",
+    "rev": "5a7e078c941c990dcaca53ac6920e5d5c0b1475f",
+    "path": "toolz/utils.py",
+    "sha256": "24b957b7cc7f26a4957af98b64f9ede5b649b1d28c0498096f923095c7ce9ec7"
+  }
+]

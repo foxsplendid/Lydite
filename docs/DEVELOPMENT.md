@@ -53,6 +53,8 @@ The [eight-project lifecycle follow-up](../eval/lifecycle/README.md) uses separa
 
 The [six-visit maintenance study](../eval/task_review/README.md) exercises explicit local approval, invalidation, deferral and recovery. Run `python -BS -m eval.task_review "$TASK_FIXTURES" --supplement` to check the 84 primary sessions, additional upstream tests and four seventh-visit responses. Keep the primary and additional results separate.
 
+The [on-demand continuation study](../eval/continuation/README.md) uses four new defects and checks long histories against pinned upstream tests. Run `python -BS -m eval.continuation "$FIXTURES" --diagnose --release` for the primary trial, import sensitivity and separate release handoff. Run `python -BS -m eval.continuation.limits` for the offline 800-reference boundary.
+
 ### Keyword handoff pilot
 
 Run `python -B eval/history_transfer.py diagnose` in a checkout with the four pinned Git revisions. The pilot reads historical source with `git show` and never imports it. Across three successive changes in this repository, five cases each start with three functions lacking a keyword. All failures are folded via MCP. A fresh server retrieves the handoff after the code changes. An independent AST check scores explicit parameter declarations. This check cannot establish runtime correctness.

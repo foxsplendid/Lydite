@@ -3,6 +3,7 @@
 from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -10,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 from eval.history_transfer import call
-from lydite import fold_plan, folding, gc, mcp_server, review, store
+from lydite import fold_plan, folding, gc, invalidation, mcp_server, review, store, transcripts
 
 
 class TaskApprovalTests(unittest.TestCase):
@@ -306,3 +307,142 @@ class TaskApprovalTests(unittest.TestCase):
         with self.assertRaisesRegex(review.ReviewSafetyError, "history limit"):
             self.approve(extra)
         self.assertEqual(store.get_entry(self.root, extra)["state"], "draft")
+        result = self.cli("review", "--project", "demo", "--confirm", extra, "--for-task", "release", "--compact")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        full = self.read(compact=True)
+        self.assertCountEqual(full["retained_ids"], [current, extra])
+        self.assertNotIn("remaining_proposal_checkpoints", full)
+        self.assertEqual(full["remaining_references"], fold_plan.MAX_COMPACT_REFERENCES - self.count)
+        self.assertEqual(full["compacted_versions"], fold_plan.MAX_INPUTS - 1)
+        self.assertEqual(self.read()["status"], "needs_review")
+        self.assertEqual(self.read(topic="fact:other")["status"], "needs_review")
+        options = {"topic": "fact:rule", "compact": True}
+        view = self.read(**options)
+        self.assertEqual(view["retained_ids"], [current])
+        self.assertEqual(view["compacted_versions"], fold_plan.MAX_INPUTS - 1)
+        self.assertNotIn("Keep version 0.", view["text"])
+        self.assertNotIn(extra, view["text"])
+        cli = self.cli("fold", "resume", "--project", "demo", "--view", "approved",
+                       "--compact", "--topic", "fact:rule")
+        self.assertEqual(json.loads(cli.stdout), view)
+        mcp = call(self.root, "resume_task", {"project": "demo", "view": "approved", **options})
+        self.assertEqual(mcp["structuredContent"], view)
+        schema = next(t["outputSchema"] for t in mcp_server.TOOLS if t["name"] == "resume_task")
+        self.assertLessEqual(view.keys(), schema["properties"].keys())
+        self.assertEqual(gc.run_gc(self.root, age_days=0)["candidates"], 0)
+        (self.work / "step-1").write_bytes(b"drift\n")
+        self.assertEqual(self.read(**options)["status"], "needs_review")
+        self.assertEqual(self.read(compact=True)["retained_ids"], [extra])
+        with self.assertRaises(review.ReviewSafetyError):
+            self.approve(current, compact=True)
+
+    def test_topic_is_explicit_and_requires_no_unrelated_file_reads(self):
+        a = self.save("Ship stable.", name="plan")
+        b = self.save("Release candidate.", name="plan", kind="state")
+        self.approve(a, b)
+        for i in range(4):
+            self.approve(self.save(f"Record {i}.", name=f"other-{i}"))
+        self.assertNotIn(a, self.read()["retained_ids"])
+        with patch.object(invalidation, "verify_anchor_detailed", wraps=invalidation.verify_anchor_detailed) as check:
+            data = self.read(topic="fact:plan")
+            self.assertEqual([c.args[0]["rel_path"] for c in check.call_args_list], ["step-1"])
+            self.assertEqual(self.read(topic="fact:missing")["status"], "empty")
+            self.assertEqual(check.call_count, 1)
+        self.assertEqual(data["retained_ids"], [a])
+        self.assertEqual(data["topic"], "fact:plan")
+        self.assertNotIn("Release candidate", data["text"])
+        self.assertEqual(self.read(topic="state:plan")["retained_ids"], [b])
+        self.assertEqual(self.read(topic="fact:plan", capacity=0)["withheld"], {"capacity": 1})
+        self.save(f"lydite-requirement/1 replace {a}\nUnreviewed.", name="plan", supersedes=a)
+        for compact in (False, True):
+            self.assertEqual(self.read(topic="fact:plan", compact=compact)["status"], "needs_review")
+
+    def test_topic_still_detects_unavailable_or_misfiled_history(self):
+        a = self.save("Hold dry run.")
+        b = self.save("Continue.", name="other")
+        self.approve(a, b)
+        self.save(f"lydite-requirement/1 withdrawn {a}", name="incorrect")
+        (self.work / "step-3").write_bytes(b"changed")
+        for compact in (True, False):
+            self.assertEqual(self.read(compact=compact, topic="fact:rule")["status"], "needs_review")
+            self.assertEqual(self.read(compact=compact, topic="fact:other")["retained_ids"], [b])
+        with closing(store._connect_rw(store.db_path(self.root))) as con:
+            con.execute("UPDATE fold_checkpoints SET summary='Mismatch' WHERE fold_key='step-1'")
+            con.commit()
+        self.assertEqual(self.read(compact=True, topic="fact:other")["withheld"], {"checkpoint_unavailable": 1})
+
+    def test_compact_budget_counts_references_before_filtering(self):
+        a = self.save("First.")
+        self.approve(a)
+        items = []
+        for name in ("second", "third"):
+            (self.work / name).write_bytes(name.encode())
+            items.append({"kind": "fact", "name": name, "text": name, "origin": "tool_verified",
+                          "anchors": [{"anchor_kind": "file_blob", "rel_path": name}]})
+        folding.fold_context(self.root, {"project": "demo", "task_id": "release", "fold_key": "batch",
+                                        "summary": "Multiple.", "candidate_entries": items})
+        with patch.object(fold_plan, "MAX_COMPACT_REFERENCES", 3):
+            self.assertEqual(self.read(compact=True)["remaining_references"], 0)
+        with patch.object(fold_plan, "MAX_COMPACT_REFERENCES", 2):
+            data = self.read(topic="fact:rule", compact=True)
+            self.assertEqual(data["status"], "needs_review")
+            self.assertEqual(data["withheld"], {"history_limit": 1})
+            self.assertEqual(data["remaining_references"], 0)
+            with self.assertRaisesRegex(review.ReviewSafetyError, "history limit"):
+                self.approve(a, compact=True)
+
+    def test_compact_and_topic_are_opt_in_read_modes(self):
+        for bad in ("", "fact:", "state", "fact:*", "decision:run", "state:Q", "fact:a\n", [], 42):
+            with self.assertRaises(ValueError):
+                self.read(topic=bad)
+        for args in ({"view": "approved", "topic": None}, {"view": "approved", "compact": 1},
+                     {"compact": True}, {"topic": "fact:plan"}, {"view": "approved", "compact": "false"}):
+            with self.assertRaises(ValueError):
+                call(self.root, "resume_task", {"project": "demo", **args})
+        a = self.save("Explicit.")
+        with self.assertRaises(review.ReviewSafetyError):
+            review.apply_review_actions(self.root, confirm=[a], compact=True)
+        self.assertNotEqual(self.cli("review", "--project", "demo", "--compact", "--confirm", a).returncode, 0)
+        self.assertEqual(store.get_entry(self.root, a)["state"], "draft")
+
+    def test_reads_share_one_episode_snapshot_and_handle_unavailable_storage(self):
+        ids = [self.save(f"Value {i}.", name=f"x-{i}") for i in range(5)]
+        self.approve(*ids)
+        db = transcripts.transcripts_db_path(self.root)
+        connect = store._connect_ro
+        with patch.object(store, "_connect_ro", wraps=connect) as opened:
+            self.assertEqual(self.read(topic="fact:x-2", compact=True)["retained_ids"], [ids[2]])
+        self.assertEqual(sum(c.args[0] == db for c in opened.call_args_list), 1)
+
+        def unavailable(path):
+            if path == db:
+                raise sqlite3.OperationalError("unavailable")
+            return connect(path)
+
+        with patch.object(store, "_connect_ro", side_effect=unavailable):
+            self.assertEqual(self.read(compact=True)["withheld"], {"checkpoint_unavailable": 1})
+            with self.assertRaises(review.ReviewSafetyError):
+                self.approve(ids[0], compact=True)
+
+    def test_compact_is_equivalent_on_small_unnamed_decision_chains(self):
+        def both():
+            default = self.read()
+            compact = self.read(compact=True)
+            for key in ("status", "retained_ids", "text", "withheld"):
+                self.assertEqual(compact[key], default[key])
+            return compact
+
+        params = {"kind": "decision", "name": "", "origin": "user_stated"}
+        first = self.save("Emit JSON.", **params)
+        other = self.save("Preserve signs.", **params)
+        self.approve(first, other)
+        second = self.save(f"lydite-requirement/1 replace {first}\nEmit CSV.", supersedes=first, **params)
+        self.assertEqual(both()["retained_ids"], [other])
+        self.approve(second, compact=True)
+        self.assertCountEqual(both()["retained_ids"], [second, other])
+        self.save(f"lydite-requirement/1 completed {second}", supersedes=second, **params)
+        self.assertEqual(both()["retained_ids"], [other])
+        self.assertEqual(both()["compacted_versions"], 2)
+        self.assertEqual(self.read(compact=True, topic="fact:other")["status"], "empty")
+        folding.resolve_task_folds(self.root, project="demo", task_id="release")
+        self.assertEqual(self.read(compact=True, task_id="release")["status"], "closed")

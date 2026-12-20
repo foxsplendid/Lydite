@@ -425,6 +425,8 @@ def _cmd_import(args: argparse.Namespace, root: Path) -> int:
 
 
 def _cmd_review(args: argparse.Namespace, root: Path) -> int:
+    if args.compact and args.for_task is None:
+        raise review.ReviewSafetyError("--compact requires --for-task")
     if args.for_task is not None and not args.confirm:
         raise review.ReviewSafetyError("--for-task requires explicit --confirm targets")
     if args.interactive and (
@@ -494,6 +496,7 @@ def _cmd_review(args: argparse.Namespace, root: Path) -> int:
             root,
             confirm=args.confirm or (),
             for_task=args.for_task,
+            compact=args.compact,
             reject=args.reject or (),
             revalidate=args.revalidate or (),
             confirm_all=args.confirm_all,
@@ -787,6 +790,8 @@ def _cmd_fold(args: argparse.Namespace, root: Path) -> int:
             project=args.project,
             task_id=args.task_id,
             view=args.view,
+            topic=args.topic,
+            compact=args.compact,
             capacity=args.capacity,
             max_tokens=args.max_tokens,
         )
@@ -1011,6 +1016,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_rev.add_argument("--snapshot", default=None, help="Queue snapshot hash required for #N handles")
     p_rev.add_argument("--confirm", action="append", default=None, help="Confirm draft ID(s) or #N handle(s)")
     p_rev.add_argument("--for-task", help="Also approve explicit --confirm targets for this open task in --project")
+    p_rev.add_argument("--compact", action="store_true", help="Verify long history for explicit task approval")
     p_rev.add_argument("--reject", action="append", default=None, help="Reject entry ID(s) or #N handle(s)")
     p_rev.add_argument("--revalidate", action="append", default=None, help="Re-hash and restore stale ID(s)")
     p_rev.add_argument("--edit", default=None, help="Edit an entry in $VISUAL/$EDITOR and supersede + confirm")
@@ -1205,6 +1211,9 @@ def build_parser() -> argparse.ArgumentParser:
     p_fold_resume.add_argument("--task-id", help="Task identifier (omit only for a single active task)")
     p_fold_resume.add_argument("--view", choices=fold_plan.RESUME_VIEWS, default="draft",
                                help="Select draft observations or task-approved records (default: draft)")
+    p_fold_resume.add_argument("--topic", help="Recover only fact:NAME or state:NAME (--view approved)")
+    p_fold_resume.add_argument("--compact", action="store_true",
+                               help="Verify long history without retaining old bodies (--view approved)")
     p_fold_resume.add_argument(
         "--capacity", type=int, default=fold_plan.DEFAULT_RESUME_CAPACITY,
         help="Maximum records, 0..20 (default %(default)s)",

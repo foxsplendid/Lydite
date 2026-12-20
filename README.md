@@ -160,6 +160,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | | `lyd review [-i \| --auto-verify]` | Single-key interactive triage, snapshot batch actions (`--confirm`/`--reject`/`--revalidate`/`--edit`), or exact configuration verification. |
 | | `lyd fold checkpoint` / `lyd fold frame` | Save progress and inspect failures that may warrant another attempt. |
 | | `lyd fold resume --project NAME --view approved` | Read current records with [explicit local task approval](docs/USER_GUIDE.md#approve-a-reviewed-record-for-one-task). Omit `--view` for drafts. |
+| | `lyd fold resume --project NAME --view approved --topic fact:ordering --compact` | [Read one named topic or verify a longer task](docs/USER_GUIDE.md#recover-a-single-topic-or-continue-a-long-task). Each option works independently. Original history stays on disk. |
 | | `lyd verify-skill` / `lyd compile-skill` | Verify a declared command against a specific episode and compile corroborated procedures. |
 | | `lyd maintain` | Drain `SessionEnd` queue, run tri-axis invalidation scan, detect duplicates/failing procedures, sync vectors. |
 | **Search & Recall** | `lyd search "<query>"` | Hybrid lexical/vector + 1-hop search with `--kind`, `--state`, `--after`, `--before`, `--as-of`, `--auto-evidence`. |

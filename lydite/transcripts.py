@@ -9,6 +9,7 @@ import os
 import sqlite3
 import tempfile
 import unicodedata
+from contextlib import ExitStack, closing, contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -1367,26 +1368,36 @@ def store_immutable_episode(
         return _write_locked()
 
 
+@contextmanager
+def _episode_reader_ro(root: Path | str | None):
+    """Stream immutable episodes from one read snapshot. Missing data never certifies a fold."""
+    tdb = transcripts_db_path(Path(root or store.default_data_root()))
+    with ExitStack() as stack:
+        con = None
+        if tdb.is_file():
+            try:
+                db = stack.enter_context(closing(store._connect_ro(tdb)))
+                stack.enter_context(store._ro_snapshot(db))
+                if store._has_table_ro(db, "episodes"):
+                    con = db
+            except sqlite3.DatabaseError:
+                pass
+
+        def read(episode_id: str) -> dict | None:
+            if con is None or not isinstance(episode_id, str) or not episode_id.strip():
+                return None
+            try:
+                row = con.execute("SELECT * FROM episodes WHERE episode_id = ?", (episode_id.strip(),)).fetchone()
+            except sqlite3.DatabaseError:
+                return None
+            return dict(row) if row is not None else None
+
+        yield read
+
+
 def get_episode_ro(root: Path | str | None, episode_id: str) -> dict | None:
     """Read an immutable folded episode by `episode_id` (`?mode=ro`)."""
-    data_root = Path(root or store.default_data_root())
-    tdb = transcripts_db_path(data_root)
-    if not tdb.is_file() or not isinstance(episode_id, str) or not episode_id.strip():
+    if not isinstance(episode_id, str) or not episode_id.strip():
         return None
-    con = None
-    try:
-        con = store._connect_ro(tdb)
-        with store._ro_snapshot(con):
-            has_ep = (
-                con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='episodes'").fetchone()
-                is not None
-            )
-            if not has_ep:
-                return None
-            row = con.execute("SELECT * FROM episodes WHERE episode_id = ?", (episode_id.strip(),)).fetchone()
-            return dict(row) if row is not None else None
-    except sqlite3.DatabaseError:
-        return None
-    finally:
-        if con is not None:
-            con.close()
+    with _episode_reader_ro(root) as read:
+        return read(episode_id)

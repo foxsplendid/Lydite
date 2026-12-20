@@ -1,5 +1,6 @@
 """Task recovery across fresh MCP instances and real changes to the evidence files."""
 
+from contextlib import closing
 from pathlib import Path
 import tempfile
 import unittest
@@ -40,6 +41,22 @@ class ResumeTaskTests(unittest.TestCase):
         with patch.object(store, "_connect_rw", side_effect=AssertionError("unexpected write")):
             return call(self.root, "resume_task", {"project": "project", **params})["structuredContent"]
 
+    def assert_missing_episode_blocks_recovery(self, key):
+        # Temporarily break one reference in this test's disposable transcripts DB.
+        missing = folding._fold_episode_id(key)
+        with closing(store._connect_rw(transcripts.transcripts_db_path(self.root))) as con:
+            rename = "UPDATE episodes SET episode_id=? WHERE episode_id=?"
+            self.assertEqual(con.execute(rename, ("unreachable", missing)).rowcount, 1)
+            try:
+                self.assertIsNone(transcripts.get_episode_ro(self.root, missing))
+                for options in ({}, {"view": "approved", "compact": True, "topic": "fact:color"}):
+                    result = self.resume(**options)
+                    self.assertEqual(result["retained_ids"], [])
+                    self.assertEqual(result["withheld"], {"checkpoint_unavailable": 1})
+            finally:
+                con.execute(rename, (missing, "unreachable"))
+        self.assertIsNotNone(transcripts.get_episode_ro(self.root, missing))
+
     def test_fresh_reader_recovers_earlier_evidence_without_supplied_ids(self):
         requirement = self.evidence("issue", "Preserve sort order.", name="requirement")
         check = self.evidence("run", "Earlier test succeeded.", kind="state", name="test")
@@ -77,11 +94,7 @@ class ResumeTaskTests(unittest.TestCase):
         self.save(self.evidence("old", "Use red.", name="color"))
         second, = self.save(self.evidence("new", "Use blue.", name="color"))
         self.assertEqual(self.resume()["withheld"], {"conflict": 2})
-        original = transcripts.get_episode_ro
-        missing = folding._fold_episode_id("key-2")
-        with patch.object(transcripts, "get_episode_ro",
-                          side_effect=lambda root, eid: None if eid == missing else original(root, eid)):
-            self.assertEqual(self.resume()["retained_ids"], [])
+        self.assert_missing_episode_blocks_recovery("key-2")
         (self.repo / "new").write_text("Changed evidence", encoding="utf-8")
         self.assertEqual(self.resume()["retained_ids"], [])
         (self.repo / "new").write_text("Use blue.\n", encoding="utf-8")
@@ -122,8 +135,8 @@ class ResumeTaskTests(unittest.TestCase):
 
     def test_retraction_quarantine_and_lost_provenance(self):
         old, = self.save(self.evidence("request", "Original note."))
-        with patch.object(transcripts, "get_episode_ro", return_value=None):
-            self.assertEqual(self.resume()["retained_ids"], [])
+        self.assert_missing_episode_blocks_recovery("key-1")
+        self.assertEqual(self.resume()["retained_ids"], [old])
         cancel = store.propose_entry(self.root, {
             "project": "project", "kind": "decision", "action": "retract", "retracts": old,
             "origin": "user_stated", "text": "Withdraw the previous note.",

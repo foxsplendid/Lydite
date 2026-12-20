@@ -160,6 +160,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | | `lyd review [-i \| --auto-verify]` | 单键交互审阅、快照批量操作（`--confirm`/`--reject`/`--revalidate`/`--edit`）或精确核对配置值。 |
 | | `lyd fold checkpoint` / `lyd fold frame` | 保存进度，在下一次会话读取接续帧并检查哪些失败路径值得重试。 |
 | | `lyd fold resume --project NAME --view approved` | 读取[已在本地批准用于当前任务](docs/USER_GUIDE.md#approve-a-reviewed-record-for-one-task)且证据仍有效的记录。省略 `--view` 时读取草稿。 |
+| | `lyd fold resume --project NAME --view approved --topic fact:ordering --compact` | [按主题恢复或核验长任务](docs/USER_GUIDE.md#recover-a-single-topic-or-continue-a-long-task)。两个选项可单独使用。压缩只影响本次读取，保留磁盘上的完整历史。 |
 | | `lyd verify-skill` / `lyd compile-skill` | 为指定经历执行已声明的验证命令，汇集独立凭证编译技能。 |
 | | `lyd maintain` | 消费 `SessionEnd` 队列、执行三轴锚点失效扫描、检测重复项与高频失败流程、同步向量。 |
 | **检索与简报** | `lyd search "<query>"` | 词法/向量混合 + 1-hop 检索，支持 `--kind`、`--state`、`--after`、`--before`、`--as-of`、`--auto-evidence`。 |
