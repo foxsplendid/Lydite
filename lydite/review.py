@@ -12,7 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-from collections import deque
+from collections import Counter, deque
 from pathlib import Path, PureWindowsPath
 
 from lydite import entry_schema as ES
@@ -456,6 +456,51 @@ def _revalidate_entry_tx(
     }
 
 
+def _task_targets(root, con, project, task, ids):
+    """Recheck the same complete chains as the reader, inside the review transaction."""
+    from lydite import fold_plan, folding
+
+    row = con.execute("SELECT repo_roots_json FROM projects WHERE project_id=?", (project,)).fetchone()
+    if not row or folding._is_task_closed_ro(con, project, task):
+        raise ReviewSafetyError("Task approval requires an open task in the specified project")
+    reasons = Counter()
+    candidates = fold_plan._resume_candidates(
+        root, con, project, task, json.loads(row[0]), reasons, mode="review",
+    )
+    if reasons["history_limit"]:
+        raise ReviewSafetyError("Task history limit exceeded. Review the project before starting a new task.")
+    chosen = {item["id"]: item for item in candidates if item["id"] in ids}
+    if len(chosen) != len(ids):
+        raise ReviewSafetyError("Select distinct, current entries with complete evidence for this task")
+    return chosen
+
+
+def _record_task_approvals(con, targets, task, reviewer, ts):
+    # Deliberately local. Neither the normal export nor the import format carries task authority.
+    con.execute(
+        "CREATE TABLE IF NOT EXISTS task_approvals ("
+        "entry_id TEXT PRIMARY KEY REFERENCES entries(id) ON DELETE CASCADE, "
+        "project TEXT NOT NULL, task_id TEXT NOT NULL, "
+        "fold_key TEXT NOT NULL REFERENCES fold_checkpoints(fold_key) ON DELETE CASCADE, "
+        "payload_sha256 TEXT NOT NULL, content_sha256 TEXT NOT NULL, reviewed_at TEXT NOT NULL, "
+        "approved_at TEXT NOT NULL, approved_by TEXT NOT NULL)"
+    )
+    for eid, target in targets.items():
+        current = con.execute(
+            "SELECT reviewed_at FROM entries WHERE id=? AND state='confirmed'", (eid,),
+        ).fetchone()
+        earliest = max(target["recorded_at"], target["checkpoint_at"])
+        if not current or not current[0] or not earliest <= current[0] <= ts:
+            raise ReviewSafetyError("Entry is no longer confirmed at the time of task approval")
+        con.execute(
+            "INSERT OR REPLACE INTO task_approvals "
+            "(entry_id, project, task_id, fold_key, payload_sha256, content_sha256, reviewed_at, approved_at, approved_by) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (eid, target["project"], task, target["fold_key"], target["payload_sha256"],
+             target["content_sha256"], current[0], ts, reviewer),
+        )
+
+
 def apply_review_actions(
     root: Path | str | None,
     *,
@@ -467,6 +512,7 @@ def apply_review_actions(
     kind: str | None = None,
     snapshot: str | None = None,
     reviewer: str = "owner",
+    for_task: str | None = None,
 ) -> dict:
     """Apply batch confirm/reject/revalidate actions atomically inside one SQLite transaction."""
     if confirm_all and (not project or not kind):
@@ -479,6 +525,14 @@ def apply_review_actions(
     confirm_specs = _parse_targets(confirm)
     reject_specs = _parse_targets(reject)
     reval_specs = _parse_targets(revalidate)
+    if for_task is not None:
+        from lydite import folding
+
+        if not project or not confirm_specs or confirm_all or reject_specs or reval_specs:
+            raise ReviewSafetyError("--for-task requires --project and explicit --confirm targets only")
+        if any(not (ES._ENTRY_ID_RE.fullmatch(tok) or (snapshot and tok.startswith("#"))) for tok in confirm_specs):
+            raise ReviewSafetyError("Task approval requires full entry IDs or snapshot-bound queue handles")
+        for_task = folding._clean_id_token(for_task, field="task_id")
     if not (confirm_specs or reject_specs or reval_specs or confirm_all):
         raise ReviewError("no review action specified")
 
@@ -487,13 +541,13 @@ def apply_review_actions(
     if not db.is_file():
         raise ReviewError(f"entries.db is not initialized under {data_root}")
 
-    ts = ES.now_utc()
     res = None
     with store.write_lock(data_root):
         con = store._connect_rw(db)
         try:
             store._ensure_schema(con)
             con.execute("BEGIN IMMEDIATE")
+            ts = ES.now_utc()
             live_rows = [dict(r) for r in _query_queue_rows(con, project=project, kind=kind)]
             live_snapshot = _compute_snapshot(live_rows)
             if snapshot is not None and live_snapshot != snapshot:
@@ -522,8 +576,16 @@ def apply_review_actions(
                 raise ReviewError("conflicting review actions requested for the same entry")
 
             results: list[dict] = []
+            targets = {}
+            if for_task is not None:
+                targets = _task_targets(data_root, con, project, for_task, confirm_ids)
+                if kind and any(target["kind"] != kind for target in targets.values()):
+                    raise ReviewSafetyError("Approval target does not match the specified kind")
+                confirm_ids = [eid for eid in confirm_ids if targets[eid]["state"] == "draft"]
             for eid in confirm_ids:
                 results.append(_confirm_entry_tx(con, eid, reviewer=reviewer, ts=ts))
+            if targets:
+                _record_task_approvals(con, targets, for_task, reviewer, ts)
             for eid in reject_ids:
                 results.append(_reject_entry_tx(con, eid, reviewer=reviewer, ts=ts))
             for eid in reval_ids:
@@ -535,6 +597,7 @@ def apply_review_actions(
             )
             res = {
                 "snapshot_before": live_snapshot,
+                **({"approved_for_task": for_task, "approved": list(targets)} if targets else {}),
                 "confirmed": confirm_ids,
                 "retracted": retracted_ids,
                 "rejected": reject_ids,

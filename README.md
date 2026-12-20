@@ -159,6 +159,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **Daily Loop** | `lyd status` | Read-only counts by state, queue depth, captured sessions, and database size. |
 | | `lyd review [-i \| --auto-verify]` | Single-key interactive triage, snapshot batch actions (`--confirm`/`--reject`/`--revalidate`/`--edit`), or exact configuration verification. |
 | | `lyd fold checkpoint` / `lyd fold frame` | Save progress and inspect failures that may warrant another attempt. |
+| | `lyd fold resume --project NAME --view approved` | Read current records with [explicit local task approval](docs/USER_GUIDE.md#approve-a-reviewed-record-for-one-task). Omit `--view` for drafts. |
 | | `lyd verify-skill` / `lyd compile-skill` | Verify a declared command against a specific episode and compile corroborated procedures. |
 | | `lyd maintain` | Drain `SessionEnd` queue, run tri-axis invalidation scan, detect duplicates/failing procedures, sync vectors. |
 | **Search & Recall** | `lyd search "<query>"` | Hybrid lexical/vector + 1-hop search with `--kind`, `--state`, `--after`, `--before`, `--as-of`, `--auto-evidence`. |
@@ -167,7 +168,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **Capture & Exit** | `lyd import-chat <file>` | Redact and import `Lydite Capture` `.zip` or `.json`/`.jsonl` chats into `transcripts.db`. |
 | | `lyd export-skill <id> --out <dir>` | Export a verified confirmed `procedure` into a leak-checked `SKILL.md`. |
 | | `lyd render-note <project>` | Render a lock-free confirmed-only Markdown progress note. |
-| | `lyd export` / `lyd import` | Transfer structured records, folds and session restrictions. Captured session bodies and the runner key stay local. |
+| | `lyd export` / `lyd import` | Transfer structured records, folds and session restrictions. Task approvals, captured session bodies and the runner key stay local. |
 | | `lyd gc [--run]` | Cold-archive aged non-active entries to `.jsonl.gz` and prune unreferenced transcripts safely. |
 
 </details>
@@ -186,7 +187,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `record_outcome` — Log `used` / `helped` / `failed` execution feedback on confirmed procedures.
 - `plan_fold` — [Choose observations within a slot limit](docs/USER_GUIDE.md#plan-a-fold) and recheck earlier draft evidence without writing to memory.
 - `fold_context` — Save a checkpoint, episode, draft proposals and grounded failed attempts.
-- `resume_task` — [Recover unconfirmed observations across checkpoints](docs/USER_GUIDE.md#recover-observations-across-checkpoints) for one active task without supplying draft IDs.
+- `resume_task` — [Recover draft evidence or locally approved records](docs/USER_GUIDE.md#recover-observations-across-checkpoints) for one active task without supplying entry IDs. Drafts remain the default.
 - `get_continuation_frame` — Return bounded handoff text and separate structured diagnostics.
 
 **Run the local verification & ablation suite**:

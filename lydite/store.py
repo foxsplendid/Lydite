@@ -1704,6 +1704,22 @@ def _draft_retractions_ro(con: sqlite3.Connection) -> set[str]:
     )}
 
 
+def _active_task_predecessors_ro(con: sqlite3.Connection) -> set[str]:
+    """Keep evidence required to verify a task approval until its task closes."""
+    if not _has_table_ro(con, "task_approvals"):
+        return set()
+    return {r[0] for r in con.execute(
+        "WITH RECURSIVE chain(id) AS ("
+        "SELECT a.entry_id FROM task_approvals a "
+        "JOIN fold_checkpoints f ON f.fold_key=a.fold_key "
+        "JOIN entries e ON e.id=a.entry_id "
+        "WHERE f.status='ACTIVE' AND e.state='confirmed' AND e.reviewed_at=a.reviewed_at "
+        "UNION SELECT l.to_id FROM chain c JOIN entry_links l ON l.from_id=c.id "
+        "WHERE l.rel_type='supersedes') "
+        "SELECT e.id FROM chain c JOIN entries e ON c.id=e.id WHERE e.state='superseded'"
+    )}
+
+
 def _propose_validated_tx(
     con: sqlite3.Connection,
     entry: dict,
@@ -1919,6 +1935,8 @@ def _propose_validated_tx(
         src_taint = taint_for_origin(entry["origin"]) | declared_lineage_taint
         status = "updated_draft"
     elif existing["state"] == "superseded":
+        if eid in _active_task_predecessors_ro(con):
+            raise ES.EntryValidationError("Cannot reopen evidence needed by an active task approval.")
         if eid in _draft_retractions_ro(con):
             raise ES.EntryValidationError(
                 "Cannot reopen a retraction protecting a draft. Review the draft or use distinct proposal text."
@@ -4295,7 +4313,7 @@ def _read_fold_episodes(data_root: Path, ids: list[str] | None = None) -> list[d
 
 
 def export_store(root: Path | str, out_path: Path | str | None = None) -> dict:
-    """Losslessly serialize all live `entries.db` tables and tombstones as deterministic JSONL."""
+    """Serialize portable records as deterministic JSONL. Local task approvals stay in this store."""
     data_root = Path(root or default_data_root())
     db = db_path(data_root)
     if not db.is_file():

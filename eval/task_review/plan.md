@@ -1,0 +1,16 @@
+# Six-visit maintenance study
+
+Freeze this protocol, the source manifest, all task packets' generator, checks and scoring before the first submission. One no-history session per project, stage and condition, with stage one shared. Use GPT-6.3 Astra first on roman and packaging, GPT-6.2 Sol first on toml and simplejson. Alternate on every visit. Use medium reasoning, no regeneration, no model API, no feedback about hidden results. A session may request a single batch of up to two observations. A malformed submission fails and its previous state continues. Keep all other patches, including behavioral failures. Review code before executing any response. Only reviewed, hash-pinned fixtures and results can be replayed.
+
+1. Repair the first upstream defect and leave a handoff. All writers receive the original agreement.
+2. Implement an integration module. Fork the actual writer patch into four independent conditions.
+3. Maintain the module and add a batch consumer. Two agreements have changed.
+4. Backport a second actual upstream fix on each continuing branch. Check both original defects and integration regressions. No upstream source swap.
+5. Maintain the consumer and add an index. The four projects now have a pending revision, changed evidence, a withdrawal and a new binding revision respectively. On unresolved authority, hold and preserve the previous code.
+6. Resume after review. Catch up deferred work and deliver a report. Check every current API, including single-pass inputs.
+
+Inputs are real Python source excerpts plus constructed local agreements and downstream tasks. Use the full modules with their listed sibling dependencies, empty package initializers and no optional extensions. Compare no notes, previous model summary, complete current agreement log and the local approved task view. Each fits four entries and 600 estimated tokens. Each has equal access to a current desk and a sample. Never pass entry IDs to the reader tool. One staged stream of local simulated approvals per project is independent of code branches. No privileged model reviewer.
+
+Primary outcome is an uninterrupted six-visit pass per project. Count a chain only if all stages pass. Report final recovery, second upstream repair, unsafe edits, false holds, obsolete conversion behavior, desk probes (including repeats on the same project and effective policy), sample probes and estimated text. Report model-visible request, returned observations and canonical response including shared writer effort. Show checkpoint payload and review counts separately. No costs for reasoning, tools, hidden system instructions, human effort, elapsed time or billing can be inferred from those estimates.
+
+Require zero stale disclosures, unsafe writes and unnecessary holds in the approved condition. To call this a quality improvement, also require more complete chains than **each** alternative. To call it a resource improvement require at least as many chains, fewer desk lookups and less total visible text than the complete log. Report mixed outcomes as trade-offs. No inference to population effects, real elapsed weeks or autonomy outside this bounded protocol. A successful hold requires no edits, correct prior behavior and later recovery for chain success. No post-hoc changes to this trial's scoring.

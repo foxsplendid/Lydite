@@ -16,7 +16,9 @@ The [task recovery pilot](eval/resume/README.md) tests an opt-in reader across m
 
 The [eight-project follow-up](eval/lifecycle/README.md) adds explicit replacement, completion and withdrawal for named draft requirements. The reader recovered all five active agreements. On the constructed downstream tasks the draft condition passed 3/8, cold 3/8, writer summaries 5/8 and complete agreement histories 8/8. A separate simulation of review reached 8/8 on the same cases.
 
-- Test review status on fresh tasks with independently established authority. Include outdated approvals, changes after review and cases where the reader should request clarification. Count review effort and compare against concise project records.
+The [six-visit study](eval/task_review/README.md) tests local task approvals and simulated changes on four fresh public projects. All four conditions passed 4/4 chains on the original checks. Additional upstream tests reduced that to 3/4 in every condition. A seventh visit corrected the shared regression. The approved reader made fewer register queries than cold start but more than a current decision log, and used more estimated text than both.
+
+- Next, use independent upstream tests from the start, include larger histories and charge for maintenance of each record. Test whether asking for evidence only where code or policy is uncertain can improve on a short current log. Keep approval explicit and evaluate safe handoffs before the history limit.
 - Test a reader's ability to request a specific past observation before paying to verify it. Charge the writer, reader and any host reruns.
 - Keep dependency selection experimental. A changed lookup table escaped every observed function check. Binding the whole table also withheld five accurate results.
 

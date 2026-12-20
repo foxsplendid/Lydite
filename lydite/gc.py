@@ -154,7 +154,7 @@ def run_gc(
                     "SELECT * FROM entries WHERE state IN ('rejected', 'superseded', 'stale', 'confirmed') "
                     "ORDER BY id ASC"
                 ).fetchall()
-                protected = store._draft_retractions_ro(con)
+                protected = store._draft_retractions_ro(con) | store._active_task_predecessors_ro(con)
                 for row in rows:
                     rdict = dict(row)
                     eid = rdict["id"]
@@ -226,7 +226,7 @@ def run_gc(
                 ).fetchall()
                 to_archive: list[tuple[dict, str]] = []
                 by_state = {"rejected": 0, "superseded": 0, "stale": 0}
-                protected = store._draft_retractions_ro(con)
+                protected = store._draft_retractions_ro(con) | store._active_task_predecessors_ro(con)
                 for row in rows:
                     rdict = dict(row)
                     if rdict["state"] == "superseded" and rdict["id"] in protected:

@@ -1,0 +1,65 @@
+[
+  {
+    "name": "roman_tests.py",
+    "repo": "zopefoundation/roman",
+    "rev": "7b4226328aee6c8d6941a1ab986a76b9e3e3e8e9",
+    "path": "src/tests.py",
+    "sha256": "aae84bbcfb260ac7cf966e69c020624a3372bb80375fe92c3ad6ecd2322f00a5"
+  },
+  {
+    "name": "time_cases.toml",
+    "repo": "uiri/toml",
+    "rev": "f4f0b84fd84265b296312153628cd9dbd5961664",
+    "path": "test.toml",
+    "sha256": "9cf3201c2e4df4309c1a35889380191394a8172bc97975d80021ff30fee93c60"
+  },
+  {
+    "name": "tags_tests.py",
+    "repo": "pypa/packaging",
+    "rev": "17517100c95af0ffb8ad304c1cca77258c35c29b",
+    "path": "tests/test_tags.py",
+    "sha256": "70f2247d1c4ef0d109e2b90b15f972fa58063c0031837846e1dd6bb30383b3d2"
+  },
+  {
+    "name": "test_fail.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/tests/test_fail.py",
+    "sha256": "cdeeac96651b24c745736531a18d9d2377c61e9e3b53d85dea987c2116333af4"
+  },
+  {
+    "name": "test_decode.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/tests/test_decode.py",
+    "sha256": "18a4533d40bf293f8fe916af8771e1d304485aa4096d9f261b761df44d1f1fed"
+  },
+  {
+    "name": "json_init.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/__init__.py",
+    "sha256": "ad26efa47a8df050783d50929432a9a62c861b4d68773cf4ef09806e9cec52b2"
+  },
+  {
+    "name": "encoder.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/encoder.py",
+    "sha256": "f9f7e359d45b320f0fe4483ed91212436cc797860d1a8f39ab1a7547553fbd3d"
+  },
+  {
+    "name": "raw_json.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/raw_json.py",
+    "sha256": "1abbb726c6d5f650c15a37e6c3ab36e2da22fecd8cefe8eeca3130acdcdd8078"
+  },
+  {
+    "name": "roman_base_tests.py",
+    "repo": "zopefoundation/roman",
+    "rev": "4840c74fa394cb6caeb36147db131d3825bd5e4f",
+    "path": "src/tests.py",
+    "sha256": "9d567614176687d46c5aa8ec12fc13f67bfaae6506f06f0e52f1e5442904d1df"
+  }
+]

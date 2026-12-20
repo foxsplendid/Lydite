@@ -159,6 +159,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **日常闭环** | `lyd status` | 只读查看各状态条目数、队列长度、已捕获会话数与数据库体积。 |
 | | `lyd review [-i \| --auto-verify]` | 单键交互审阅、快照批量操作（`--confirm`/`--reject`/`--revalidate`/`--edit`）或精确核对配置值。 |
 | | `lyd fold checkpoint` / `lyd fold frame` | 保存进度，在下一次会话读取接续帧并检查哪些失败路径值得重试。 |
+| | `lyd fold resume --project NAME --view approved` | 读取[已在本地批准用于当前任务](docs/USER_GUIDE.md#approve-a-reviewed-record-for-one-task)且证据仍有效的记录。省略 `--view` 时读取草稿。 |
 | | `lyd verify-skill` / `lyd compile-skill` | 为指定经历执行已声明的验证命令，汇集独立凭证编译技能。 |
 | | `lyd maintain` | 消费 `SessionEnd` 队列、执行三轴锚点失效扫描、检测重复项与高频失败流程、同步向量。 |
 | **检索与简报** | `lyd search "<query>"` | 词法/向量混合 + 1-hop 检索，支持 `--kind`、`--state`、`--after`、`--before`、`--as-of`、`--auto-evidence`。 |
@@ -167,7 +168,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 | **捕获与归档** | `lyd import-chat <file>` | 将 `Lydite Capture` `.zip` 或 `.json`/`.jsonl` 对话脱敏导入 `transcripts.db`。 |
 | | `lyd export-skill <id> --out <dir>` | 将已验证 `procedure` 导出为通过防泄漏校验的标准 `SKILL.md`。 |
 | | `lyd render-note <project>` | 生成无锁只读的项目 Markdown 进展视图。 |
-| | `lyd export` / `lyd import` | 迁移结构化记录、折叠片段与会话隔离标识。普通会话正文及运行器密钥留在本机。 |
+| | `lyd export` / `lyd import` | 迁移结构化记录、折叠片段与会话隔离标识。任务批准记录、普通会话正文及运行器密钥留在本机。 |
 | | `lyd gc [--run]` | 将超期非活跃条目冷归档至 `.jsonl.gz`，并在无待审草稿前提下安全清理旧会话。 |
 
 </details>
@@ -186,7 +187,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `record_outcome` — 记录已确认流程的 `used` / `helped` / `failed` 实战反馈。
 - `plan_fold` — [按容量筛选观察结果](docs/USER_GUIDE.md#plan-a-fold)，只读复核旧草稿的证据，逐项说明取舍。
 - `fold_context` — 保存检查点、折叠片段、候选草稿和带证据的失败记录。
-- `resume_task` — [跨检查点恢复同一任务的待复核记录](docs/USER_GUIDE.md#recover-observations-across-checkpoints)，无需提供草稿编号。
+- `resume_task` — [跨检查点恢复同一任务的记录](docs/USER_GUIDE.md#recover-observations-across-checkpoints)，无需提供记录编号。默认返回待复核草稿，也可显式选择本地已批准用于该任务的记录。
 - `get_continuation_frame` — 返回有预算上限的接续正文，另附结构化诊断。
 
 **运行本地全量回归与消融验证**：

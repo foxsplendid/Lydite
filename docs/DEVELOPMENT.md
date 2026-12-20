@@ -51,6 +51,8 @@ Follow the [paired pilot instructions](../eval/resume/README.md) to prepare nine
 
 The [eight-project lifecycle follow-up](../eval/lifecycle/README.md) uses separate fixtures and compares current drafts with three alternatives. Run `python -BS -m eval.lifecycle "$LIFECYCLE_FIXTURES"` to replay the frozen trial and the separate review-status diagnostic.
 
+The [six-visit maintenance study](../eval/task_review/README.md) exercises explicit local approval, invalidation, deferral and recovery. Run `python -BS -m eval.task_review "$TASK_FIXTURES" --supplement` to check the 84 primary sessions, additional upstream tests and four seventh-visit responses. Keep the primary and additional results separate.
+
 ### Keyword handoff pilot
 
 Run `python -B eval/history_transfer.py diagnose` in a checkout with the four pinned Git revisions. The pilot reads historical source with `git show` and never imports it. Across three successive changes in this repository, five cases each start with three functions lacking a keyword. All failures are folded via MCP. A fresh server retrieves the handoff after the code changes. An independent AST check scores explicit parameter declarations. This check cannot establish runtime correctness.

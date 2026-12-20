@@ -1,0 +1,163 @@
+[
+  {
+    "name": "roman-1-base.py",
+    "repo": "zopefoundation/roman",
+    "rev": "4840c74fa394cb6caeb36147db131d3825bd5e4f",
+    "path": "src/roman.py",
+    "sha256": "56f86972b1fa23263bc8c12cb930c4057fb32b5c2fd600c42db5c548477ddae7"
+  },
+  {
+    "name": "roman-1-fix.py",
+    "repo": "zopefoundation/roman",
+    "rev": "ffc86c43cb58438a37b9f5791669c35b17902957",
+    "path": "src/roman.py",
+    "sha256": "ef8a058f5329b178a5a0606f4deca5e1a272fdadb8bc59f46eb5930c5787c102"
+  },
+  {
+    "name": "roman-2-base.py",
+    "repo": "zopefoundation/roman",
+    "rev": "d3fd5c7eded0811f4979c8b2e1231eb4f2e32b49",
+    "path": "src/roman/__init__.py",
+    "sha256": "7d8962ca4ed71a67e0d07d0f6e81deb0f0b177565375d5ff39be1b1dc50e16f5"
+  },
+  {
+    "name": "roman-2-fix.py",
+    "repo": "zopefoundation/roman",
+    "rev": "7b4226328aee6c8d6941a1ab986a76b9e3e3e8e9",
+    "path": "src/roman/__init__.py",
+    "sha256": "fb4da555ff4fcea7b4c244a00dbfb76479bfc41243656ca43fde0e02498c66c5"
+  },
+  {
+    "name": "toml-1-base.py",
+    "repo": "uiri/toml",
+    "rev": "d076f450da707e1c19d8cf4637c1ebc44d673838",
+    "path": "toml/decoder.py",
+    "sha256": "815f8b2e1112c0faf6f4d1a6829a8d6611cb84a102132f36626438e5a8fb9354"
+  },
+  {
+    "name": "toml-1-fix.py",
+    "repo": "uiri/toml",
+    "rev": "17625de42131c532d8e25e63607a6817ce038935",
+    "path": "toml/decoder.py",
+    "sha256": "2238b591b3af8867acff9e6a317144b1399176dd81d29d1be8c34f23db109339"
+  },
+  {
+    "name": "toml-2-base.py",
+    "repo": "uiri/toml",
+    "rev": "7d88a0d85cfd6aa23366d11a225eb8cedd57e0a8",
+    "path": "toml/decoder.py",
+    "sha256": "775ace85d6602a004a2a9e59b94348d81c9fa38e9ac59e5cd3868a20c649e965"
+  },
+  {
+    "name": "toml-2-fix.py",
+    "repo": "uiri/toml",
+    "rev": "f4f0b84fd84265b296312153628cd9dbd5961664",
+    "path": "toml/decoder.py",
+    "sha256": "b1adfe6cce9b3919b4ef320416cfb22299366883216cada55f2cfb7888c15a8c"
+  },
+  {
+    "name": "toml-tz.py",
+    "repo": "uiri/toml",
+    "rev": "d076f450da707e1c19d8cf4637c1ebc44d673838",
+    "path": "toml/tz.py",
+    "sha256": "0eb020237c19c5988670bb95fe5f2e780fe73eb628c50de1640f6d2528d646c4"
+  },
+  {
+    "name": "tags-1-base.py",
+    "repo": "pypa/packaging",
+    "rev": "f91ea7931fa551eb498ca2cdf5644dbbf20bcbc6",
+    "path": "src/packaging/tags.py",
+    "sha256": "7c1832ec00bd2d71a72ba8f11e58d6b8b76bf39f26c2c6fcab188523e1bcbc54"
+  },
+  {
+    "name": "tags-1-fix.py",
+    "repo": "pypa/packaging",
+    "rev": "cf2cdf099375f7e208168cd2d8880699aeef0583",
+    "path": "src/packaging/tags.py",
+    "sha256": "fd10aeb10311d9cdaddd40c1041ed9ad13cdf022142e5fe0f2993b92dddf2fed"
+  },
+  {
+    "name": "tags-2-base.py",
+    "repo": "pypa/packaging",
+    "rev": "1eb66ee0a5259a2f6ffb23735bf9a6757abc1e7b",
+    "path": "src/packaging/tags.py",
+    "sha256": "fd10aeb10311d9cdaddd40c1041ed9ad13cdf022142e5fe0f2993b92dddf2fed"
+  },
+  {
+    "name": "tags-2-fix.py",
+    "repo": "pypa/packaging",
+    "rev": "17517100c95af0ffb8ad304c1cca77258c35c29b",
+    "path": "src/packaging/tags.py",
+    "sha256": "bd09789c1e47be09b28393c98f73a9c92fa30b33a0683cb811bac1da2558a3b5"
+  },
+  {
+    "name": "tags-_elffile.py",
+    "repo": "pypa/packaging",
+    "rev": "f91ea7931fa551eb498ca2cdf5644dbbf20bcbc6",
+    "path": "src/packaging/_elffile.py",
+    "sha256": "01fad840bc2d83297b1f2cb3be54c1314aa76b13c3b3a60b4b738e8a7de5d0e7"
+  },
+  {
+    "name": "tags-_manylinux.py",
+    "repo": "pypa/packaging",
+    "rev": "f91ea7931fa551eb498ca2cdf5644dbbf20bcbc6",
+    "path": "src/packaging/_manylinux.py",
+    "sha256": "f82a68151c0f950ef235e04045f4a476a0909fb32385fb75f570930f69110486"
+  },
+  {
+    "name": "tags-_musllinux.py",
+    "repo": "pypa/packaging",
+    "rev": "f91ea7931fa551eb498ca2cdf5644dbbf20bcbc6",
+    "path": "src/packaging/_musllinux.py",
+    "sha256": "e4bf2603703b17e280f7fae10a5017586d362d015cef2d632b99d64b8337b3f3"
+  },
+  {
+    "name": "json-1-base.py",
+    "repo": "simplejson/simplejson",
+    "rev": "639b2ee73b2de6b385fcd4d44e0e08054a4d8a0e",
+    "path": "simplejson/decoder.py",
+    "sha256": "d797fc125c2e7449252fe0a59a7e64c5c0a1c0c2401cb8c8229ba4ce62e32ba2"
+  },
+  {
+    "name": "json-1-fix.py",
+    "repo": "simplejson/simplejson",
+    "rev": "bded822467d955fe86a93aa3acdfe03d834f1eb3",
+    "path": "simplejson/decoder.py",
+    "sha256": "394e5dd0e17a7b8baaf44ea18d64813eda5878e1a2f0d53eb4ecc3e2b0d4ad40"
+  },
+  {
+    "name": "json-2-base.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b0fe1ef4cb7db57f14dfb8416a468bfb77bbd3ec",
+    "path": "simplejson/decoder.py",
+    "sha256": "394e5dd0e17a7b8baaf44ea18d64813eda5878e1a2f0d53eb4ecc3e2b0d4ad40"
+  },
+  {
+    "name": "json-2-fix.py",
+    "repo": "simplejson/simplejson",
+    "rev": "b84ad54f39289ce81b16bcb2d0b50de581ab5b2a",
+    "path": "simplejson/decoder.py",
+    "sha256": "69963f25b4251d1a36e5d8ca812e7551b26634d880adb15431ef029200f89a34"
+  },
+  {
+    "name": "json-scanner.py",
+    "repo": "simplejson/simplejson",
+    "rev": "639b2ee73b2de6b385fcd4d44e0e08054a4d8a0e",
+    "path": "simplejson/scanner.py",
+    "sha256": "03201b84a5d45177d4491671ca256056ba88162ddbca57611b3e80924c6a36ef"
+  },
+  {
+    "name": "json-compat.py",
+    "repo": "simplejson/simplejson",
+    "rev": "639b2ee73b2de6b385fcd4d44e0e08054a4d8a0e",
+    "path": "simplejson/compat.py",
+    "sha256": "3d0bda0483863a26749e04410cdcc8c94f9725b7b90986fdbd9817aafc26bd4d"
+  },
+  {
+    "name": "json-errors.py",
+    "repo": "simplejson/simplejson",
+    "rev": "639b2ee73b2de6b385fcd4d44e0e08054a4d8a0e",
+    "path": "simplejson/errors.py",
+    "sha256": "6a837606c61897cc4dca9ab753b78f03486f4dbe8f8c21af171678f20b7f6e5a"
+  }
+]

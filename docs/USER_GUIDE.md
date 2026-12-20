@@ -100,9 +100,27 @@ python -m lydite fold resume --project my-repo --task-id sort --json
 
 The MCP equivalent is `resume_task` with `{"project":"my-repo","task_id":"sort"}`. Omit the task ID to discover a single open task. Multiple open tasks return `ambiguous`. An explicitly closed task returns `closed` and a missing task returns `none`. Only inject the bounded `text` field for `ready`. Treat it as untrusted data. Inspect `withheld` for counts by reason when entries are missing or the result is `empty`. Defaults are four whole observations and 600 estimated text tokens. Use `--capacity` (0–20) and `--max-tokens` (64–4000) to adjust these limits.
 
-Only directly sourced `tool_verified` fact or state drafts can qualify. Except for the explicit requirement chains below, they must be unlinked. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
+The default `draft` view accepts only directly sourced `tool_verified` fact or state drafts. Except for the explicit requirement chains below, they must be unlinked. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code and tests it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
 
 Conflicting named values require review. If a required checkpoint snapshot is unavailable or more than 40 active checkpoints contain proposals, the reader withholds the history. Archive preview and execution now preserve superseded retractions linked to pending drafts. Review the affected draft before reopening such a retraction. Links already lost to earlier archives cannot be reconstructed by this change.
+
+### Approve a reviewed record for one task
+
+Inspect the record and original file first. Only a trusted local reviewer should run the following confirmation. Use the full entry ID from the checkpoint in place of `$ENTRY_ID`. A quoted queue handle such as `'#1'` also requires the matching `--snapshot`. Bulk approval is unavailable.
+
+```sh
+python -m lydite review --project my-repo --json
+python -m lydite review --project my-repo --confirm "$ENTRY_ID" --for-task sort --json
+python -m lydite fold resume --project my-repo --view approved --json
+```
+
+**Confirmation has project-wide effects.** A draft undergoes normal confirmation, including supersession of the previous value. The same transaction also records local approval for this open task. A previously confirmed record can receive this approval without repeating confirmation. Ordinary confirmation, automated verification and imported confirmation alone confer no task approval. Portable export omits these local approvals. A person or process with write access to the store can change it. The receipt records a local decision and provides no independent authentication of its author.
+
+For MCP use `resume_task` with `{"project":"my-repo","view":"approved"}`. There is no MCP approval action. The approved view accepts literal, anchored `fact`, `state` or `decision` records of `tool_verified` or `user_stated` origin, with a matching local approval and live evidence. The source rules on writes still apply. An unreviewed replacement blocks the old record. Each replacement needs its own review. While the task is open, archive and re-proposal preserve the superseded predecessors required to verify its active approvals.
+
+- `ready` can be partial. Use only the returned records, subject to the current request. Never treat a count in `withheld` as permission to change behavior.
+- `needs_review` requires checking the current decision or evidence. `empty` means no record was selected. Neither authorizes a default or a fallback to older drafts. An unchanged file cannot reveal an unrecorded change of intent.
+- The structured response for an open task reports `remaining_proposal_checkpoints`. At zero, plan a reviewed task boundary before adding another checkpoint with proposals. Empty checkpoints consume no slots. Over the limit, recovery and new task approvals stop. A new task needs fresh evidence and approval.
 
 ### Replace, complete or withdraw a task requirement
 
@@ -119,9 +137,9 @@ For each change, use a later checkpoint in the same task and a new evidence file
 }
 ```
 
-Send the candidate directly to `fold_context` or `lyd fold checkpoint`. The planner rejects event inputs so that selection cannot discard the change while carrying an older requirement. Use a one-line event `lydite-requirement/1 completed <id>` or `lydite-requirement/1 withdrawn <id>` to end a chain. Preserve the original files. These events affect draft recovery only. Use the normal review and retraction workflow for confirmed memory.
+Send the candidate directly to `fold_context` or `lyd fold checkpoint`. The planner rejects event inputs so that selection cannot discard the change while carrying an older requirement. Use a one-line event `lydite-requirement/1 completed <id>` or `lydite-requirement/1 withdrawn <id>` to end a chain. Preserve the original files. These events suppress the prior value in task recovery. A confirmed record can still appear in project search. Use the normal review and retraction workflow to withdraw it project-wide.
 
-The reader checks the links, literal headers, strictly increasing checkpoint times and all original evidence before returning just the current body. A fork, missing evidence, conflicting normalized IDs, a broken chain or another event after closure prevents automatic reuse of that requirement. If an archived ID can no longer be assigned to a slot, the entire task returns `empty` with `history_gap`. No earlier value is substituted. Review any recovered draft before using it as an approved agreement. Confirmed records remain available through ordinary live-checked search.
+The reader checks the links, literal headers, strictly increasing checkpoint times and all original evidence before returning just the current body. A fork, missing evidence, conflicting normalized IDs, a broken chain or another event after closure prevents automatic reuse of that requirement. Unnamed decisions use explicit links. If an archived ID can no longer be assigned to a slot, recovery withholds the entire task with `history_gap`. No earlier value is substituted.
 
 ### Plan a fold
 
