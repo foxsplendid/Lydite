@@ -21,6 +21,8 @@ PROTOCOL = DEFAULT_PROTOCOL
 SERVER_INSTRUCTIONS = (
     "Lydite is a local-first V2 personal memory kernel. "
     "SessionStart hooks inject only confirmed, non-drifted Tier 1 context. "
+    'For an ongoing task call resume_task with project and view="approved". Specify task_id if ambiguous. '
+    "Follow the current request first. Never substitute project results for withheld task decisions. "
     "Use Tier 2 read tools (get_briefing, search, recall_procedures, get_entry) on demand. "
     "propose_entries creates draft entries only (user_stated is rejected; tool_verified requires anchors or ref). "
     "record_outcome updates counters on confirmed entries only. "
@@ -131,7 +133,7 @@ _ENTRY_ITEM_INPUT_SCHEMA = {
 TOOLS = [
     {
         "name": "get_briefing",
-        "description": "Return the confirmed-only, live-drift-checked Tier 1 briefing for a project or cwd (?mode=ro).",
+        "description": "Read confirmed project background. Use resume_task(view=approved) for task decisions.",
         "inputSchema": {
             "type": "object",
             "properties": {
@@ -166,7 +168,7 @@ TOOLS = [
     {
         "name": "search",
         "description": (
-            "Search structured entries (?mode=ro, default states=['confirmed']) and optionally raw transcripts "
+            "Search project background (?mode=ro, default states=['confirmed']) and optionally raw transcripts "
             "(include_transcripts=true). For owner review assistance, pass states=['draft', 'stale'] and suggest "
             "exact `lyd review --confirm/--reject/--revalidate` CLI commands; MCP never confirms or rejects."
         ),

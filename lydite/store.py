@@ -3298,7 +3298,9 @@ def _compute_reconsolidation_in_snapshot_ro(
 
     # 2. Filtered, leak-free reconsolidation cues matching caller's `kinds`/`origins`/event-time filters
     q = (query or "").replace("\x00", "").strip()
-    cue_eligible = {eid: reason for eid, reason in suppressed.items() if reason != "not_yet_valid"}
+    # Task holds still suppress transcript fallback. They are not broken file anchors.
+    cue_eligible = {eid: reason for eid, reason in suppressed.items()
+                    if reason not in ("not_yet_valid", "task_override")}
     if not q or not cue_eligible:
         return [], suppressed_sessions
 
@@ -4283,6 +4285,34 @@ def _validate_decoded_json_strings(obj: object, *, path: str) -> None:
         for k, v in obj.items():
             _check_clean_imported_str(k, field=f"{path}.<key>", redact_check=True, allow_newlines=False, allow_tabs=False)
             _validate_decoded_json_strings(v, path=f"{path}.{k}")
+
+
+def _episode_sources(rows):
+    """Index original fold sources. A reused entry need not gain another source."""
+    index = {}
+    for project, agent, session, ref, eid in rows:
+        if ref.startswith("episode://"):
+            index.setdefault((project, agent, session, ref), set()).add(eid)
+    return index
+
+
+def _episode_sources_ro(con: sqlite3.Connection, project: str | None, task: str | None = None) -> dict:
+    scope = "SELECT 'episode://' || episode_id FROM fold_checkpoints WHERE status='ACTIVE'"
+    params = []
+    if project is not None:
+        scope += " AND project=?"
+        params.append(project)
+    if task is not None:
+        scope += " AND task_id=?"
+        params.append(task)
+    return _episode_sources(con.execute(
+        "SELECT e.project, s.agent, s.session, s.ref, s.entry_id FROM entry_sources s "
+        "JOIN entries e ON e.id=s.entry_id WHERE s.ref IN (" + scope + ")", params,
+    ))
+
+
+def _checkpoint_source_ids(index: dict, cp) -> set[str]:
+    return index.get((cp["project"], cp["agent"], cp["session_id"], "episode://" + cp["episode_id"]), set())
 
 
 def _read_fold_episodes(data_root: Path, ids: list[str] | None = None) -> list[dict]:
@@ -5393,6 +5423,10 @@ def _plan_and_validate_import(
             f"inconsistent task lifecycle statuses (open vs resolved/archived) in export for {sorted(mixed_tasks)[0]!r}"
         )
 
+    episode_sources = _episode_sources(
+        (incoming_entry_by_id[s["entry_id"]]["project"], s["agent"], s["session"], s["ref"], s["entry_id"])
+        for s in parsed["entry_source"]
+    )
     insert_folds: list[dict] = []
     for cp in parsed.get("fold_checkpoint", ()):
         proj = cp["project"]
@@ -5403,7 +5437,8 @@ def _plan_and_validate_import(
             raise ES.EntryValidationError(
                 f"import blocked: cannot reopen resolved/archived task {tkey!r} with active checkpoint {cp['fold_key']!r}"
             )
-        for prop_eid in json.loads(cp["proposed_entry_ids_json"]):
+        proposal_ids = json.loads(cp["proposed_entry_ids_json"])
+        for prop_eid in proposal_ids:
             if prop_eid not in incoming_all_entry_ids:
                 raise ES.EntryValidationError(
                     f"dangling proposed_entry_id {prop_eid!r} in fold_checkpoint {cp['fold_key']!r}"
@@ -5420,6 +5455,8 @@ def _plan_and_validate_import(
         if snapshot.get("version") == 2 and (
             snapshot["fold_key"] != cp["fold_key"]
             or snapshot["payload_sha256"] != cp["payload_sha256"]
+            or len(proposal_ids) != len(snapshot["candidate_anchors"])
+            or not _checkpoint_source_ids(episode_sources, cp).issubset(proposal_ids)
             or ep_match["agent"] != cp["agent"]
             or ep_match["session_id"] != cp["session_id"]
         ):

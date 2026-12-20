@@ -338,6 +338,72 @@ def _fetch_anchors_by_entry(con: sqlite3.Connection, entry_ids: list[str]) -> di
     return latest_by_entry
 
 
+def _requirement_targets(text: str) -> set[str] | None:
+    """Even a malformed change can call an earlier decision into question."""
+    header = text.partition("\n")[0].split()
+    if header and header[0].startswith("lydite-requirement/"):
+        return {part for part in header if ES._ENTRY_ID_RE.fullmatch(part)}
+    return None
+
+
+def _open_task_holds_ro(con: sqlite3.Connection, project: str | None) -> set[str]:
+    """Withhold disputed task records from live project context, without changing their state."""
+    if not store._has_table_ro(con, "fold_checkpoints"):
+        return set()
+    # Binding a confirmed target requires its original episode. An unverified proposal
+    # can block a decision in that same task, but can never authorize its replacement.
+    sources = store._episode_sources_ro(con, project)
+    if not sources:
+        return set()
+    rows = con.execute(
+        "SELECT f.project, f.task_id, f.agent, f.session_id, f.episode_id, f.proposed_entry_ids_json, "
+        "p.value AS proposal, e.id, e.kind, e.name, e.state, e.text, l.to_id "
+        "FROM fold_checkpoints f LEFT JOIN json_each("
+        "CASE WHEN json_valid(f.proposed_entry_ids_json) THEN f.proposed_entry_ids_json END) p "
+        "LEFT JOIN entries e ON e.id=p.value AND e.project=f.project "
+        "LEFT JOIN entry_links l ON l.from_id=e.id AND l.rel_type='supersedes' "
+        "WHERE f.status='ACTIVE' " + ("AND f.project=?" if project is not None else ""),
+        (project,) if project is not None else (),
+    )
+    confirmed = {}
+    targets = set()
+    drafts = {}
+    gaps = set()
+    omitted = set()
+    for row in rows:
+        scope = row["project"], row["task_id"]
+        bound = store._checkpoint_source_ids(sources, row)
+        try:
+            ids = json.loads(row["proposed_entry_ids_json"])
+        except ValueError:
+            ids = None
+        if (not isinstance(ids, list) or not all(isinstance(i, str) for i in ids)
+                or not bound.issubset(ids)):
+            gaps.add(scope)
+            omitted.update(bound)
+        eid, kind, name = row["id"], row["kind"], row["name"]
+        if eid is None:
+            if row["proposal"] is not None:
+                gaps.add(scope)
+            continue
+        # A change can be misfiled under another kind. Use the same rule as task recovery.
+        if row["to_id"]:
+            targets.add((scope, row["to_id"]))
+        for target in _requirement_targets(row["text"]) or ():
+            targets.add((scope, target))
+        if kind not in ("fact", "state", "decision"):
+            continue
+        slot = (scope, kind, name)
+        if row["state"] == "confirmed" and eid in bound:
+            confirmed[scope, eid] = slot
+        elif row["state"] == "draft" and (kind == "state" or (kind == "fact" and name)):
+            drafts[scope, eid] = slot
+    # A reviewed head can have earlier drafts that remain unconfirmed.
+    conflicts = {slot for key, slot in drafts.items() if key not in targets}
+    return omitted | {eid for (scope, eid), slot in confirmed.items()
+                      if scope in gaps or (scope, eid) in targets or slot in conflicts}
+
+
 def evaluate_active_entries_ro(
     con: sqlite3.Connection,
     *,
@@ -408,6 +474,11 @@ def evaluate_active_entries_ro(
             withheld.pop(eid, None)
         elif live_withhold is not None and not for_persistence:
             withheld.setdefault(eid, live_withhold)
+
+    if not for_persistence and entries:
+        for eid in _open_task_holds_ro(con, project):
+            if eid not in drifted:
+                withheld.setdefault(eid, "task_override")
 
     # Axis 3: evaluate transitive depends_on cascade cleanly without leaking draft->rejected paths into stale persistence.
     edge_rows = con.execute(

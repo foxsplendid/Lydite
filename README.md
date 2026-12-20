@@ -27,7 +27,9 @@
 
 ## Development checkout
 
-Use `main` for releases and `develop` for ongoing work. From the repository root, use `python -m lydite --help` to run this source tree. The global `lyd` executable may still run the published 0.1.0 kernel. Both can report the same version. Use a separate `LYDITE_HOME` for experiments.
+`main` carries the stable 0.1.0 release. This checkout on `develop` reports `0.2.0.dev0`. Use a separate `LYDITE_HOME` and run `python -m lydite doctor --json` from the repository root to check the version and data root. Your installed `lyd` may still run 0.1.0. Keep the stable store untouched during [migration checks](docs/DEVELOPMENT.md#release-checks).
+
+For an open task, [resume approved decisions](docs/USER_GUIDE.md#resume-a-task-on-develop) before acting on project background. A pending replacement, completion or withdrawal can temporarily hide the previous value from live project reads.
 
 The [user guide](docs/USER_GUIDE.md) covers structural anchors, resumable folds and attested skills. See [verification](docs/DEVELOPMENT.md) for the real-history pilot and [EvoCodeMem](benchmarks/evocodemem/README.md) for synthetic replay. The figure below combines historical development and holdout judgments across systems with an older offline replay. It predates these research changes.
 
@@ -84,8 +86,8 @@ lyd setup all          # Preview unified diff without touching disk
 lyd setup all --run    # Merge MCP + SessionStart/SessionEnd hooks (saves *.bak)
 ```
 
-- **`SessionStart` hook**: Injects a lock-free (`?mode=ro`), prompt-cache-stable Tier-1 briefing (`<= 6,000` chars, `0.88 ms` median) containing only `confirmed`, non-drifted memories.
-- **Stdio MCP (`lyd mcp`)**: Exposes on-demand `search`, `recall_procedures`, `get_entry`, `propose_entries`, and `record_outcome`.
+- The **`SessionStart` hook** reads up to 6,000 characters of confirmed project background in read-only mode. It does not choose an active task.
+- **Stdio MCP** (`lyd mcp`) exposes project search and review proposals. On `develop`, use `resume_task` with `view="approved"` for an ongoing task.
 - **`SessionEnd` hook**: Appends a lightweight event drained by `lyd maintain` into redacted `transcripts.db`.
 
 </details>

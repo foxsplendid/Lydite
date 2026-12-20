@@ -595,6 +595,11 @@ def fold_context(
                 checkpoint_created_at = existing_cp["created_at"]
                 checkpoint_status = existing_cp["status"]
                 proposed_ids = json.loads(existing_cp["proposed_entry_ids_json"])
+                if proposed_ids != [entry["id"] for _, entry in candidate_specs]:
+                    raise FoldConflictError(f"checkpoint proposals disagree with replay for fold_key {fold_key!r}")
+                # If the episode is missing, preserve its arity without certifying today's files.
+                # INSERT OR IGNORE leaves an existing snapshot untouched.
+                snapshot["candidate_anchors"] = [[] for _ in proposed_ids]
                 dead_end_ids = json.loads(existing_cp["dead_end_ids_json"])
                 for pid in proposed_ids:
                     erow = con.execute("SELECT id, state, origin FROM entries WHERE id = ?", (pid,)).fetchone()

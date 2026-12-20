@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from eval.history_transfer import call
 from lydite import fold_plan, folding, gc, invalidation, mcp_server, review, store, transcripts
+from lydite import entry_schema as ES
 
 
 class TaskApprovalTests(unittest.TestCase):
@@ -151,6 +152,93 @@ class TaskApprovalTests(unittest.TestCase):
         self.assertEqual(self.read()["withheld"], {"superseded": 2, "withdrawn": 1})
         self.assertEqual(self.read()["retained_ids"], [])
 
+    def test_live_project_reads_do_not_restore_task_predecessors(self):
+        def visible(word, expected):
+            brief = call(self.root, "get_briefing", {"project": "demo"})["structuredContent"]
+            search = call(self.root, "search", {"project": "demo", "query": word})["structuredContent"]
+            self.assertEqual(word in brief["text"], expected)
+            self.assertEqual(word in str(search["entries"]), expected)
+            self.assertEqual(bool(store.search_entries(self.root, word)), expected)
+
+        other = self.save("Keep saffron.", name="other", task="independent")
+        self.approve(other, task="independent")
+        for kind, name, action in (("fact", "rule", "withdrawn"), ("decision", "", "completed")):
+            with self.subTest(kind=kind):
+                args = {"kind": kind, "name": name, "origin": "user_stated", "task": kind}
+                before, after = f"amberstone{kind}", f"willow{kind}"
+                old = self.save(f"Use {before}.", **args)
+                self.approve(old, task=kind)
+                visible(before, True)
+                new = self.save(f"lydite-requirement/1 replace {old}\nUse {after}.", supersedes=old, **args)
+                self.assertEqual(self.read(task_id=kind)["status"], "needs_review")
+                visible(before, False)
+                visible(after, False)
+                self.approve(new, task=kind)
+                visible(before, False)
+                visible(after, True)
+                self.save(f"lydite-requirement/1 {action} {new}", supersedes=new, **args)
+                self.assertEqual(self.read(task_id=kind)["status"], "empty")
+                visible(after, False)
+                visible("saffron", True)
+                self.assertEqual(self.read(task_id="independent")["retained_ids"], [other])
+                self.assertEqual(store.get_entry(self.root, new)["state"], "confirmed")
+                self.assertFalse(invalidation.scan_and_mark_stale(self.root, run=True)["newly_stale"])
+                folding.resolve_task_folds(self.root, project="demo", task_id=kind)
+                visible(after, True)
+
+    def test_hook_and_cli_follow_open_task_without_retracting_project_history(self):
+        a = self.save("Use amberstone.")
+        self.approve(a)
+        self.save(f"lydite-requirement/1 withdrawn {a}", supersedes=a)
+        hook = subprocess.run([sys.executable, "-BS", "-m", "lydite.briefing", "--root", str(self.root)],
+                              cwd=Path(__file__).resolve().parents[1], text=True, capture_output=True,
+                              input=json.dumps({"cwd": str(self.work)}), check=True)
+        self.assertNotIn("amberstone", hook.stdout)
+        self.assertIn("resume_task", hook.stdout)
+        self.assertIn("approved", hook.stdout)
+        self.assertEqual(json.loads(self.cli("brief", "--project", "demo").stdout)["text"], hook.stdout)
+        self.assertEqual(json.loads(self.cli("search", "amberstone", "--project", "demo").stdout)["count"], 0)
+        self.assertEqual(store.search_entries(self.root, "amberstone", as_of=ES.now_utc())[0]["id"], a)
+        with patch.object(transcripts, "search_transcripts_ro", return_value=[
+            {"session_id": "step-1", "snippet": "Use amberstone."},
+        ]) as lookup:
+            search = call(self.root, "search", {"query": "What is the amberstone rule?",
+                          "project": "demo", "include_transcripts": "auto"})["structuredContent"]
+        lookup.assert_called_once()
+        self.assertNotIn("amberstone", str(search))
+        self.assertNotIn("reconsolidation_cues", search)
+
+    def test_open_task_conflicts_are_local_and_do_not_hide_other_project_records(self):
+        a = self.save("Use amberstone.")
+        self.approve(a)
+        self.save("Different task.", task="other")
+        self.save(f"lydite-requirement/1 withdrawn {a}", task="other", name="mismatch")
+        self.assertEqual(store.search_entries(self.root, "amberstone")[0]["id"], a)
+        self.save("Conflicting value.")
+        self.assertFalse(store.search_entries(self.root, "amberstone"))
+        folding.resolve_task_folds(self.root, project="demo", task_id="release")
+        self.assertEqual(store.search_entries(self.root, "amberstone")[0]["id"], a)
+
+    def test_misfiled_decision_change_and_archive_both_prevent_fallback(self):
+        args = {"kind": "decision", "name": "", "origin": "user_stated"}
+        a = self.save("Use amberstone.", **args)
+        self.approve(a)
+        child = self.save(f"lydite-requirement/1 withdrawn {a}", ref="review://change", **args)
+        for archived in (False, True):
+            if archived:
+                store.transition_state(self.root, child, "rejected")
+                gc.run_gc(self.root, age_days=0, run=True)
+            self.assertFalse(self.read()["retained_ids"])
+            self.assertFalse(store.search_entries(self.root, "amberstone"))
+
+    def test_withdrawal_in_the_wrong_kind_still_blocks_its_target(self):
+        a = self.save("Use amberstone.", kind="decision", name="", origin="user_stated")
+        self.approve(a)
+        self.save(f"lydite-requirement/1 withdrawn {a}", kind="todo", name="", origin="user_stated")
+        self.assertEqual(self.read()["status"], "needs_review")
+        self.assertFalse(store.search_entries(self.root, "amberstone"))
+        self.assertNotIn("amberstone", call(self.root, "get_briefing", {"project": "demo"})["structuredContent"]["text"])
+
     def test_drift_quarantine_and_future_approval_do_not_leak(self):
         a = self.save("Current.")
         self.approve(a)
@@ -198,6 +286,69 @@ class TaskApprovalTests(unittest.TestCase):
         self.assertEqual(self.read()["retained_ids"], [])
         self.approve(a)
         self.assertEqual(self.read()["retained_ids"], [a])
+
+    def test_false_empty_checkpoint_cannot_hide_a_conflict_or_allow_reapproval(self):
+        old = self.save("Use amberstone.")
+        self.approve(old)
+        self.save("Use willow.")
+        self.assertEqual(self.read()["status"], "needs_review")
+        with closing(store._connect_rw(store.db_path(self.root))) as con:
+            con.execute("UPDATE fold_checkpoints SET proposed_entry_ids_json='[]' WHERE fold_key='step-2'")
+        for compact in (False, True):
+            for options in ({}, {"topic": "fact:rule"}):
+                result = self.read(compact=compact, **options)
+                self.assertEqual(result["withheld"], {"checkpoint_unavailable": 1})
+                self.assertEqual(result["status"], "needs_review")
+                self.assertNotIn("amberstone", result["text"])
+            with self.assertRaises(review.ReviewSafetyError):
+                self.approve(old, compact=compact)
+        draft = fold_plan.resume_task(self.root, project="demo")
+        self.assertEqual(draft["withheld"], {"checkpoint_unavailable": 1})
+        self.assertFalse(store.search_entries(self.root, "amberstone"))
+        self.assertNotIn("amberstone", call(self.root, "get_briefing", {"project": "demo"})["structuredContent"]["text"])
+
+    def test_equal_count_substitution_cannot_omit_the_original_claim(self):
+        a = self.save("Use amberstone.")
+        spare = self.save("Keep an unrelated note.", name="other")
+        self.approve(a)
+        self.save("Use willow.")
+        with closing(store._connect_rw(store.db_path(self.root))) as con:
+            con.execute("UPDATE fold_checkpoints SET proposed_entry_ids_json=? WHERE fold_key='step-3'",
+                        (json.dumps([spare]),))
+        self.assertEqual(self.read(compact=True, topic="fact:rule")["status"], "needs_review")
+        self.assertFalse(store.search_entries(self.root, "amberstone"))
+        with self.assertRaises(review.ReviewSafetyError):
+            self.approve(a)
+
+    def test_missing_or_malformed_original_id_list_cannot_restore_a_confirmed_entry(self):
+        a = self.save("Use amberstone.")
+        self.approve(a)
+        other = self.save("Keep saffron.", name="other", task="independent")
+        self.approve(other, task="independent")
+        with closing(store._connect_rw(store.db_path(self.root))) as con:
+            for raw in ("[]", "null", "[[]]", "{"):
+                con.execute("UPDATE fold_checkpoints SET proposed_entry_ids_json=? WHERE fold_key='step-1'", (raw,))
+                self.assertEqual(self.read(task_id="release")["status"], "needs_review")
+                self.assertFalse(store.search_entries(self.root, "amberstone"))
+                text = call(self.root, "get_briefing", {"project": "demo"})["structuredContent"]["text"]
+                self.assertNotIn("amberstone", text)
+                self.assertIn("saffron", text)
+
+    def test_import_rejects_mismatched_proposal_counts_before_writing(self):
+        old = self.save("Use amberstone.")
+        self.approve(old)
+        child = self.save(f"lydite-requirement/1 withdrawn {old}")
+        records = [json.loads(line) for line in store.export_store(self.root)["content"].splitlines()]
+        second = next(r for r in records if r.get("fold_key") == "step-2" and r["type"] == "fold_checkpoint")
+        target = self.root.parent / "target"
+        for ids in ([], [old], [old, child]):
+            second["proposed_entry_ids_json"] = json.dumps(ids, separators=(",", ":"))
+            path = self.root.parent / f"mismatch-{len(ids)}.jsonl"
+            path.write_text("".join(json.dumps(r) + "\n" for r in records), encoding="utf-8")
+            for run in (False, True):
+                with self.assertRaisesRegex(ES.EntryValidationError, "fold_checkpoint.*snapshot"):
+                    store.import_store(target, path, run=run)
+                self.assertFalse(target.exists())
 
     def test_missing_or_wrong_withdrawal_edge_blocks_the_named_target(self):
         for i in (0, 1):

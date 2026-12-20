@@ -9,9 +9,7 @@ How changes to Lydite are branched, verified, and released.
 | `main` | Public release branch; receives verified merges and annotated version tags. |
 | `develop` | Shared development branch for engineering, Cognitive Horizon experiments and integration testing. |
 
-These are the two long-lived branches. Run experiments with a separate `LYDITE_HOME`.
-The development kernel can migrate a store and export `lydite-export/1.1`.
-The v0.1.0 importer accepts `lydite-export/1.0`. Use a copy when testing migrations.
+These are the two long-lived branches. The core on `develop` is feature-frozen at `0.2.0.dev0` while reliability and release checks run. Keep the development interpreter and `LYDITE_HOME` separate from stable installations. A development build is not a release.
 
 For independent review, give the reviewer a specific revision, the relevant
 public inputs and the acceptance criteria. Collect proposed changes in an
@@ -39,7 +37,15 @@ python tools/check_public_tree.py
 
 - Every behavior fix must include a deterministic regression test in `tests/`.
 - Evaluation scripts (`eval/continuity_eval.py` and `eval/ablation_runner.py`) operate strictly inside isolated temporary directories and never read real user stores or agent logs.
-- Package version must stay synchronized across `lydite/__init__.py` and `pyproject.toml`.
+- Keep `lydite/__init__.py`, `pyproject.toml` and `uv.lock` in sync. Check with `uv lock --check --offline`.
+
+### Release checks
+
+1. Build a wheel from the candidate tree, install it in a fresh environment, and run `lyd doctor --json` outside the checkout. Match its version to the package metadata and MCP `initialize` response. Check the data root before any write.
+2. With a disposable project, run the generated SessionStart command and a fresh MCP server against the same store. Follow the [task workflow](USER_GUIDE.md#resume-a-task-on-develop) through pending replacement, approval, withdrawal and task closure. Check that a separate task stays visible.
+3. With synthetic data, keep one untouched 0.1.0 store and its `lydite-export/1.0` export. Test migration on a copy. In a separate empty root, preview `lyd import FILE` before `lyd import FILE --run`. Check retrieval and repeat the import for idempotence. Check that a `lydite-export/1.1` round trip requires fresh local task approvals.
+4. Verify that 0.1.0 rejects 1.1. Roll back by selecting the original interpreter and untouched store. Never point the earlier binary at a migrated store. A structured export omits local approvals and captured sessions.
+5. Require passing checks on the exact candidate, including Linux, macOS and Windows CI, before merging into `main`. A release tag, publication and switching live data roots are separate decisions.
 
 ## Research checks
 

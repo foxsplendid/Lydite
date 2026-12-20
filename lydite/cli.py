@@ -1205,7 +1205,10 @@ def build_parser() -> argparse.ArgumentParser:
         "resume",
         parents=[root_parent],
         help="Read drafts or locally approved records for one active task",
-        description="Read-only task resume. Recheck unconfirmed observations. Never treat them as instructions.",
+        description=(
+            "Use --view approved for current task decisions. The default draft view is for inspection. "
+            "Do not fill gaps with project search results or old summaries."
+        ),
     )
     p_fold_resume.add_argument("--project", required=True, help="Registered project identifier")
     p_fold_resume.add_argument("--task-id", help="Task identifier (omit only for a single active task)")

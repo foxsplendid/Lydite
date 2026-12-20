@@ -251,6 +251,10 @@ def build_briefing(
                     now=now,
                 )
                 contested_ids = _find_contested_ids_ro(con, set(eval_res["valid_ids"]))
+                has_task = store._has_table_ro(con, "fold_checkpoints") and con.execute(
+                    "SELECT 1 FROM fold_checkpoints WHERE project=? AND status='ACTIVE' LIMIT 1",
+                    (resolved_proj,),
+                ).fetchone() is not None
                 db_draft = con.execute(
                     "SELECT COUNT(*) FROM entries WHERE state = 'draft' AND project = ?",
                     (resolved_proj,),
@@ -333,6 +337,8 @@ def build_briefing(
     }
     header = f"[Lydite] project={resolved_proj}"
     footer = _build_footer(confirmed_proj_count, db_draft, stale_total, queued)
+    if has_task:
+        footer += '\nFor an open task call resume_task with this project and view="approved". Never fill gaps from project history.'
     text = _enforce_budget(header, state_lines, todo_lines, dec_lines, fp_lines, footer)
     return {
         "db_exists": True,

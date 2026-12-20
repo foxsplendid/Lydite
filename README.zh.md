@@ -27,7 +27,9 @@
 
 ## 开发分支使用说明
 
-`main` 用于稳定发布，`develop` 用于日常开发和研究验证。请在仓库根目录运行 `python -m lydite --help`。全局命令 `lyd` 可能仍指向已发布的 0.1.0，两者版本号相同。请给实验单独指定 `LYDITE_HOME`。
+`main` 保留稳定版 0.1.0，`develop` 当前版本为 `0.2.0.dev0`。请给开发版单独指定 `LYDITE_HOME`，在仓库根目录运行 `python -m lydite doctor --json` 核对版本和数据目录。全局命令 `lyd` 可能仍指向 0.1.0。[迁移验证](docs/DEVELOPMENT.md#release-checks)期间保留稳定版数据原件。
+
+继续已有任务时，先[恢复该任务已批准的决定](docs/USER_GUIDE.md#resume-a-task-on-develop)，再参考项目背景。新要求待审、原要求已完成或已撤回时，项目简报和默认搜索会暂时隐藏受影响的旧值。
 
 [架构概览](docs/OVERVIEW.md) 介绍结构锚点、任务折叠和技能凭证。[开发与验证](docs/DEVELOPMENT.md) 说明如何重放真实 Git 历史，[EvoCodeMem](benchmarks/evocodemem/README.md) 另测合成任务。下图汇总前身跨系统、跨批次的开发集和留出集评判，以及旧版离线回放。图中数据早于本轮研究改动。
 
@@ -84,8 +86,8 @@ lyd setup all          # 干跑预览即将写入宿主配置文件的 unified d
 lyd setup all --run    # 自动合并 MCP 与 SessionStart/SessionEnd Hook（自动备份 *.bak）
 ```
 
-- **`SessionStart` Hook**：以 SQLite `?mode=ro` 无锁方式在 `0.88 ms` 内注入 `<= 6,000` 字符、固定前缀可命中 Prompt Cache 的纯已确认简报。
-- **Stdio MCP（`lyd mcp`）**：会话中按需提供 `search`、`recall_procedures`、`get_entry`、`propose_entries` 与 `record_outcome`。
+- **`SessionStart` Hook** 以只读方式提供不超过 6,000 字符的已确认项目背景，不会自行选择当前任务。
+- **Stdio MCP（`lyd mcp`）** 支持按需搜索和提议草稿。使用开发版接手已有任务时，调用 `resume_task` 并指定 `view="approved"`。
 - **`SessionEnd` Hook**：轻量追加会话结束事件，由 `lyd maintain` 统一脱敏归入 `transcripts.db`。
 
 </details>

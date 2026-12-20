@@ -228,7 +228,7 @@ def plan_fold(root: Path, payload: dict) -> dict:
         return _select(con, project, specs, previous, capacity)
 
 
-def _checkpoint_evidence(episode, checkpoint, now):
+def _checkpoint_evidence(episode, checkpoint, now, source_ids):
     """Pair original anchor groups with IDs. A draft ID alone is not a task binding."""
     if not episode or any(episode[k] != checkpoint[k] for k in (
         "project", "task_id", "agent", "session_id", "boundary_kind", "summary",
@@ -244,7 +244,7 @@ def _checkpoint_evidence(episode, checkpoint, now):
     if (checkpoint["created_at"] > now or record["created_at"] > now
             or snapshot.get("version") != 2 or snapshot["fold_key"] != checkpoint["fold_key"]
             or snapshot["payload_sha256"] != checkpoint["payload_sha256"]
-            or len(ids) != len(snapshot["candidate_anchors"])):
+            or len(ids) != len(snapshot["candidate_anchors"]) or not source_ids.issubset(ids)):
         return None
     return zip(ids, snapshot["candidate_anchors"], strict=True)
 
@@ -360,12 +360,13 @@ def _approved_here(con, entry, task, now):
 def _bounded_history(con, project, task, withheld, metadata, compact):
     # Bound the complete history before topic selection. A prefix cannot certify a head.
     limit = MAX_COMPACT_REFERENCES if compact else MAX_INPUTS
-    query = (" FROM fold_checkpoints WHERE project=? AND task_id=? AND status='ACTIVE' "
-             "AND proposed_entry_ids_json != '[]' ORDER BY created_at DESC, fold_key DESC LIMIT ?")
-    params = (project, task, limit + 1)
+    query = " FROM fold_checkpoints WHERE project=? AND task_id=? AND status='ACTIVE'"
+    order = " ORDER BY created_at DESC, fold_key DESC"
+    budget_query = query + " AND proposed_entry_ids_json != '[]'" + order + " LIMIT ?"
     sessions = []
     used = 0
-    for agent, session, raw in con.execute("SELECT agent, session_id, proposed_entry_ids_json" + query, params):
+    for agent, session, raw in con.execute("SELECT agent, session_id, proposed_entry_ids_json" + budget_query,
+                                          (project, task, limit + 1)):
         if compact:
             try:
                 ids = json.loads(raw)
@@ -389,15 +390,17 @@ def _bounded_history(con, project, task, withheld, metadata, compact):
     if used > limit:
         withheld["history_limit"] += 1
         return (), ()
-    return sessions, con.execute("SELECT *" + query, params)
+    # Empty checkpoints are free, but only the paired episode can prove they are empty.
+    return sessions, con.execute("SELECT *" + query + order, (project, task))
 
 
 def _resume_candidates(root, con, project, task, roots, withheld, *, mode="draft", metadata=None,
                        topic=None, compact=False):
     sessions, rows = _bounded_history(con, project, task, withheld, metadata, compact)
-    if not sessions:
+    if not rows:
         return []
     trust = transcripts._session_trust_map_ro(root, sessions)
+    episode_sources = store._episode_sources_ro(con, project, task)
     now = ES.now_utc()
     cache = anchors.VerificationCache()
     entries = {}
@@ -411,7 +414,8 @@ def _resume_candidates(root, con, project, task, roots, withheld, *, mode="draft
             if compact and index and index % MAX_INPUTS == 0:
                 cache = anchors.VerificationCache()
             session = (cp["agent"], cp["session_id"])
-            pairs = _checkpoint_evidence(read_episode(cp["episode_id"]), cp, now)
+            pairs = _checkpoint_evidence(read_episode(cp["episode_id"]), cp, now,
+                                         store._checkpoint_source_ids(episode_sources, cp))
             if pairs is None:
                 withheld["checkpoint_unavailable"] += 1
                 # Partial recovery could surface the losing side of a named conflict.
@@ -437,9 +441,9 @@ def _resume_candidates(root, con, project, task, roots, withheld, *, mode="draft
                     return []
                 # A broken withdrawal may be our only reference to an unnamed decision.
                 # Even unverified markers can block a target, never authorize it.
-                header = row["text"].partition("\n")[0].split()
-                if header and header[0].startswith("lydite-requirement/"):
-                    markers[eid] = {part for part in header if ES._ENTRY_ID_RE.fullmatch(part)}
+                targets = invalidation._requirement_targets(row["text"])
+                if targets is not None:
+                    markers[eid] = targets
                 slot = _resume_slot(row)
                 if topic is not None and slot != topic:
                     continue

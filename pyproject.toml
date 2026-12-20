@@ -8,17 +8,17 @@
 # manually invoked Manifest V3 extension outside the Python wheel.
 
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "lydite"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "Local-first, anchor-verified memory kernel and MCP server for AI coding agents."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
-license = { text = "MIT" }
+license = "MIT"
 keywords = [
     "ai",
     "agent-memory",
@@ -30,7 +30,6 @@ keywords = [
     "verification",
 ]
 classifiers = [
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",

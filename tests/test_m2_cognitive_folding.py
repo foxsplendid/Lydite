@@ -124,7 +124,11 @@ class M2CognitiveFoldingTest(unittest.TestCase):
         self.assertIsNone(transcripts.get_episode_ro(self.home, res1["episode_id"]))
         res_heal = folding.fold_context(self.home, payload, agent="codex", session="sess-fold-1")
         self.assertTrue(res_heal["idempotent_replay"])
-        self.assertIsNotNone(transcripts.get_episode_ro(self.home, res1["episode_id"]))
+        healed = transcripts.get_episode_ro(self.home, res1["episode_id"])
+        self.assertEqual(json.loads(healed["anchor_snapshot_json"])["candidate_anchors"], [[]])
+        replay_dump = self.base / "healed.jsonl"
+        store.export_store(self.home, replay_dump)
+        self.assertEqual(store.import_store(self.base / "recovered", replay_dump)["folds_to_insert"], 1)
 
         #Simulate crash AFTER episode persisted to transcripts.db BEFORE entries.db commit (new fold_key)
         ep2_id, ep2_sha = folding.compute_episode_id(

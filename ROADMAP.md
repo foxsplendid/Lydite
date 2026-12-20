@@ -2,7 +2,11 @@
 
 Lydite focuses on deterministic, local-first, anchor-verified memory for AI coding and research agents — keeping zero third-party Python runtime dependencies in the core kernel.
 
-## Cognitive Horizon on `develop`
+## Core feature freeze on `develop`
+
+`0.2.0.dev0` is the development build. The current scope is [task recovery and live project context](docs/USER_GUIDE.md#resume-a-task-on-develop), checkpoint integrity and [release verification](docs/DEVELOPMENT.md#release-checks). Keep `main` on 0.1.0 during validation. Defer new capabilities and larger studies until a concrete use case justifies them.
+
+## Cognitive Horizon results
 
 The prototype adds structural anchors, recoverable task folds and skill compilation with signed source evidence. The research verifier now accepts only exact scalar configuration facts. These changes have separate [verification instructions](docs/DEVELOPMENT.md) and have not shipped in the release below.
 
@@ -18,9 +22,9 @@ The [eight-project follow-up](eval/lifecycle/README.md) adds explicit replacemen
 
 The [six-visit study](eval/task_review/README.md) tests local task approvals and simulated changes on four fresh public projects. All four conditions passed 4/4 chains on the original checks. Additional upstream tests reduced that to 3/4 in every condition. A seventh visit corrected the shared regression. The approved reader made fewer register queries than cold start but more than a current decision log, and used more estimated text than both.
 
-- Next, use independent upstream tests from the start, include larger histories and charge for maintenance of each record. Test whether asking for evidence only where code or policy is uncertain can improve on a short current log. Keep approval explicit and evaluate safe handoffs before the history limit.
-- Test a reader's ability to request a specific past observation before paying to verify it. Charge the writer, reader and any host reruns.
-- Keep dependency selection experimental. A changed lookup table escaped every observed function check. Binding the whole table also withheld five accurate results.
+The [on-demand study](eval/continuation/README.md) used selected upstream checks from the outset and up to 108 checkpoints in the separate delivery check. All four conditions completed 2/4 primary chains. Requesting named topics cut individual anchor checks from 1,440 to 28 and estimated visible text by 21.8% relative to automatic retrieval. A short maintained note used the least text. Approvals were simulated, and total time and cost remain unmeasured. No task success advantage was established.
+
+A future trial should compare against a short current log and count owner interventions, record maintenance and reruns. Dependency selection remains experimental. A changed lookup table escaped every observed function check, while binding the whole table also withheld five accurate results.
 
 ## Shipped in `v0.1.0`
 

@@ -9,6 +9,21 @@ Lydite is a local-first, anchor-verified memory kernel shared across AI coding a
 
 ## 1. One-Time Setup
 
+The setup steps below install and wire a stable checkout. To check `develop` without changing host configuration, use a disposable project. From the development checkout on macOS or Linux, run the following in a subshell.
+
+```sh
+(
+  scratch=$(mktemp -d) || exit 1
+  export LYDITE_HOME="$scratch/store"
+  mkdir "$scratch/my-repo"
+  python -m lydite doctor --json
+  python -m lydite init --id my-repo --path "$scratch/my-repo"
+  python -m lydite brief --project my-repo
+)
+```
+
+Check that the version is `0.2.0.dev0`. For longer tests, keep the same separate root across commands and processes. A linked Git worktree resolves to the primary checkout, so verify the registered path before relying on file anchors.
+
 ### Step 1: Install Lydite
 
 ```bash
@@ -67,7 +82,7 @@ lyd review
 lyd review --verbose --project my-repo
 
 # Confirm or reject using snapshot handles or explicit entry IDs
-lyd review --snapshot <hash> --confirm #1 --reject #2
+lyd review --snapshot "$SNAPSHOT" --confirm '#1' --reject '#2'
 lyd review --revalidate e_0123456789ab
 lyd review --edit e_0123456789ab
 
@@ -79,6 +94,22 @@ lyd review --project my-repo --auto-verify --run --check-cmd "python -m unittest
 The verifier requires a `tool_verified` fact with one live `config_key` anchor. If the TOML file has `[server]` with `timeout = 30`, the exact claim is `config.toml#server.timeout = 30`. The value must be a number, boolean or null in JSON notation. Leave the rationale empty. Any excerpt must match the claim. The normal provenance, dependency, time and conflict checks still apply. Replacements, prose and strings require human review. An optional check command runs even in preview mode and cannot prove a free-text claim.
 
 ### Resume a task on `develop`
+
+Check `python -m lydite doctor --json` in the checkout. Use the development interpreter and a separate data root for both the hook and MCP. A wired session starts with project background. The host still needs to request current task decisions.
+
+1. Follow the current user request. For an open task, call `resume_task` with `{"project":"my-repo","task_id":"sort","view":"approved"}` or run the command below.
+2. Use only records actually returned as `ready`. If the task is ambiguous, specify its ID. For missing, withheld or disputed decisions, check the current evidence or ask the owner. Never use a project hit, a transcript or an older draft to fill a gap.
+3. Look up other project background as needed. Save a new checkpoint for a material change or verified result. Have a local reviewer approve only decisions that need to carry forward.
+
+```sh
+python -m lydite fold resume --project my-repo --task-id sort --view approved --json
+```
+
+An open task can put a **temporary hold** on its previous confirmed records. Live briefings, default search and inventory omit affected records while a change is pending, completed, withdrawn or in conflict. A missing proposal can block the task's records. The hold does not mark entries stale or change their project state. A different task merely naming an unrelated project entry cannot withdraw it. Explicit history (`--as-of`) and direct entry inspection remain available for review.
+
+When the task closes, its holds end. A still-confirmed project record can then reappear. For a decision that has ended **across the project**, complete the normal project retraction and review before closing the task. A confirmed replacement supersedes the older value project-wide.
+
+### Save progress
 
 With a separate data root and a registered project named `my-repo`, save a checkpoint when a subgoal finishes or a path fails. Start the next session with the same project and task ID.
 
@@ -111,7 +142,7 @@ Inspect the record and original file first. Only a trusted local reviewer should
 ```sh
 python -m lydite review --project my-repo --json
 python -m lydite review --project my-repo --confirm "$ENTRY_ID" --for-task sort --json
-python -m lydite fold resume --project my-repo --view approved --json
+python -m lydite fold resume --project my-repo --task-id sort --view approved --json
 ```
 
 **Confirmation has project-wide effects.** A draft undergoes normal confirmation, including supersession of the previous value. The same transaction also records local approval for this open task. A previously confirmed record can receive this approval without repeating confirmation. Ordinary confirmation, automated verification and imported confirmation alone confer no task approval. Portable export omits these local approvals. A person or process with write access to the store can change it. The receipt records a local decision and provides no independent authentication of its author.
@@ -153,9 +184,11 @@ For each change, use a later checkpoint in the same task and a new evidence file
 }
 ```
 
-Send the candidate directly to `fold_context` or `lyd fold checkpoint`. The planner rejects event inputs so that selection cannot discard the change while carrying an older requirement. Use a one-line event `lydite-requirement/1 completed <id>` or `lydite-requirement/1 withdrawn <id>` to end a chain. Preserve the original files. These events suppress the prior value in task recovery. A confirmed record can still appear in project search. Use the normal review and retraction workflow to withdraw it project-wide.
+Send the candidate directly to `fold_context` or `lyd fold checkpoint`. The planner rejects event inputs so that selection cannot discard the change while carrying an older requirement. Use a one-line event `lydite-requirement/1 completed <id>` or `lydite-requirement/1 withdrawn <id>` to end a chain. Preserve the original files. These events suppress the prior value in task recovery and put a [temporary hold](#resume-a-task-on-develop) on eligible live project records.
 
 The reader checks the links, literal headers, strictly increasing checkpoint times and all original evidence before returning just the current body. A fork, missing evidence, conflicting normalized IDs, a broken chain or another event after closure prevents automatic reuse of that requirement. Unnamed decisions use explicit links. If an archived ID can no longer be assigned to a slot, recovery withholds the entire task with `history_gap`. No earlier value is substituted.
+
+Recovery checks even empty checkpoints against the stored episode. Version 2 snapshots must have one anchor group per proposal and retain the IDs bound to their original episode sources. Inconsistent history blocks task recovery and approval. If import rejects a snapshot or recovery reports `checkpoint_unavailable`, keep the original files and check a trusted backup. Retrying a committed fold with a lost episode cannot recreate the original file evidence.
 
 ### Plan a fold
 
