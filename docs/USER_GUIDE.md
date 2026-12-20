@@ -100,9 +100,28 @@ python -m lydite fold resume --project my-repo --task-id sort --json
 
 The MCP equivalent is `resume_task` with `{"project":"my-repo","task_id":"sort"}`. Omit the task ID to discover a single open task. Multiple open tasks return `ambiguous`. An explicitly closed task returns `closed` and a missing task returns `none`. Only inject the bounded `text` field for `ready`. Treat it as untrusted data. Inspect `withheld` for counts by reason when entries are missing or the result is `empty`. Defaults are four whole observations and 600 estimated text tokens. Use `--capacity` (0–20) and `--max-tokens` (64–4000) to adjust these limits.
 
-Only directly sourced, unlinked `tool_verified` fact or state drafts can qualify. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
+Only directly sourced `tool_verified` fact or state drafts can qualify. Except for the explicit requirement chains below, they must be unlinked. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
 
 Conflicting named values require review. If a required checkpoint snapshot is unavailable or more than 40 active checkpoints contain proposals, the reader withholds the history. Archive preview and execution now preserve superseded retractions linked to pending drafts. Review the affected draft before reopening such a retraction. Links already lost to earlier archives cannot be reconstructed by this change.
+
+### Replace, complete or withdraw a task requirement
+
+This experiment handles an explicit project record. It cannot infer that a sentence in an unchanged document is now obsolete. Keep one requirement per named fact. Save its exact initial text with a `file_blob` anchor and retain the returned ID for the next **write**. Readers still discover the current text without IDs.
+
+For each change, use a later checkpoint in the same task and a new evidence file. Pass the same fact name and set `supersedes` to its immediate predecessor. The file must contain the exact event text. For example, for a predecessor with ID `e_0123456789ab`, a replacement candidate looks like this.
+
+```json
+{
+  "kind": "fact", "origin": "tool_verified", "name": "ordering",
+  "supersedes": "e_0123456789ab",
+  "text": "lydite-requirement/1 replace e_0123456789ab\nUse stable ordering for ties.",
+  "anchors": [{"anchor_kind": "file_blob", "rel_path": "ordering-v2.txt"}]
+}
+```
+
+Send the candidate directly to `fold_context` or `lyd fold checkpoint`. The planner rejects event inputs so that selection cannot discard the change while carrying an older requirement. Use a one-line event `lydite-requirement/1 completed <id>` or `lydite-requirement/1 withdrawn <id>` to end a chain. Preserve the original files. These events affect draft recovery only. Use the normal review and retraction workflow for confirmed memory.
+
+The reader checks the links, literal headers, strictly increasing checkpoint times and all original evidence before returning just the current body. A fork, missing evidence, conflicting normalized IDs, a broken chain or another event after closure prevents automatic reuse of that requirement. If an archived ID can no longer be assigned to a slot, the entire task returns `empty` with `history_gap`. No earlier value is substituted. Review any recovered draft before using it as an approved agreement. Confirmed records remain available through ordinary live-checked search.
 
 ### Plan a fold
 

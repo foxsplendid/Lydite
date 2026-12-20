@@ -167,3 +167,94 @@ class ResumeTaskTests(unittest.TestCase):
             result = self.resume()
         self.assertEqual(result["retained_ids"], [])
         self.assertEqual(result["withheld"], {"history_limit": 1})
+
+    def change(self, parent, status="replace", body="Use blue.", name="color", task="repair"):
+        header = f"lydite-requirement/1 {status} {parent}"
+        text = header + ("\n" + body if body else "")
+        return self.save(self.evidence(f"change-{self.index}", text, name=name, supersedes=parent), task=task)[0]
+
+    def test_explicit_chain_and_terminal_events(self):
+        first, = self.save(self.evidence("old", "Use red.", name="color"))
+        middle = self.change(first)
+        last = self.change(middle, body="Use green.")
+        result = self.resume()
+        self.assertEqual(result["retained_ids"], [last])
+        self.assertEqual(result["withheld"], {"superseded": 2})
+        self.assertIn("Use green.", result["text"])
+        for s in ("red.", "blue.", "lydite-requirement/", middle, first):
+            self.assertNotIn(s, result["text"])
+        other, = self.save(self.evidence("other", "Separate.", name="other"))
+        self.change(last, "completed", "")
+        result = self.resume()
+        self.assertEqual(result["retained_ids"], [other])
+        self.assertEqual(result["withheld"], {"superseded": 3, "completed": 1})
+        self.change(other, "withdrawn", "", name="other")
+        self.assertEqual(self.resume()["withheld"]["withdrawn"], 1)
+        self.assertEqual(self.resume()["status"], "empty")
+        self.assertEqual(store.get_entry(self.root, first)["state"], "draft")
+
+    def test_drift_and_retirement_never_restore_predecessor(self):
+        first, = self.save(self.evidence("old", "Deferred for now.", name="color"))
+        change = self.change(first)
+        self.assertEqual(self.resume()["retained_ids"], [change])
+        (self.repo / "change-1").write_text("Different.", encoding="utf-8")
+        self.assertEqual(self.resume()["retained_ids"], [])
+        store.transition_state(self.root, change, "rejected")
+        self.assertEqual(self.resume()["retained_ids"], [])
+        gc.run_gc(self.root, age_days=0, run=True)
+        self.assertEqual(self.resume()["withheld"], {"history_gap": 1})
+
+    def test_branch_cross_task_and_bad_marker_are_not_replacements(self):
+        first, = self.save(self.evidence("old", "Use red.", name="color"))
+        self.change(first)
+        self.change(first, body="Use yellow.")
+        self.assertEqual(self.resume()["withheld"], {"conflict": 3})
+        self.change(first, body="Use pink.", task="another")
+        self.assertEqual(self.resume(task_id="another")["retained_ids"], [])
+        self.save(self.evidence("forged", f"lydite-requirement/1 replace {first}\nUse purple.", name="other"))
+        self.assertEqual(self.resume(task_id="repair")["retained_ids"], [])
+
+    def test_link_or_marker_alone_cannot_authorize_a_change(self):
+        old, = self.save(self.evidence("a", "Start.", name="name"))
+        self.save(self.evidence("b", "Plain successor.", name="name", supersedes=old))
+        self.assertEqual(self.resume()["retained_ids"], [])
+        self.save(self.evidence("c", f"lydite-requirement/1 replace {old}\nAnother.", name="elsewhere"))
+        self.assertEqual(self.resume()["retained_ids"], [])
+
+    def test_distinct_artifacts_that_share_a_normalized_id_are_ambiguous(self):
+        first, = self.save(self.evidence("old", "Use red.", name="color"))
+        left = self.change(first, body="Set the key to State.")
+        right = self.change(first, body="Set the key to STATE.")
+        self.assertEqual(left, right)
+        self.assertEqual(self.resume()["retained_ids"], [])
+
+    def test_planner_cannot_silently_skip_terminal_event_and_carry_old_draft(self):
+        first, = self.save(self.evidence("old", "Use red.", name="color"))
+        event = self.evidence("done", f"lydite-requirement/1 completed {first}", name="color", supersedes=first)
+        with self.assertRaisesRegex(ES.EntryValidationError, "directly with fold_context"):
+            fold_plan.plan_fold(self.root, {"project": "project", "capacity": 4, "retained_ids": [first],
+                                           "candidate_entries": [event]})
+
+    def test_review_and_subsequent_retraction_do_not_reactivate_old_requirement(self):
+        first, = self.save(self.evidence("before", "Defer the export.", name="color"))
+        latest = self.change(first, body="Enable the export.")
+        store.transition_state(self.root, latest, "confirmed")
+        self.assertEqual(self.resume()["retained_ids"], [])
+        live = store.search_entries(self.root, project="project", states=["confirmed"], use_vectors=False)
+        self.assertEqual([entry["id"] for entry in live], [latest])
+        cancel = store.propose_entry(self.root, {
+            "project": "project", "kind": "decision", "action": "retract", "retracts": latest,
+            "origin": "user_stated", "text": "Cancel the export.",
+        })
+        store.transition_state(self.root, cancel["id"], "confirmed")
+        self.assertEqual(self.resume()["retained_ids"], [])
+        gc.run_gc(self.root, age_days=0, run=True)
+        self.assertEqual(self.resume()["retained_ids"], [])
+
+    def test_no_reopening_a_completed_chain_or_falling_back_under_budget(self):
+        first, = self.save(self.evidence("before", "Defer.", name="color"))
+        current = self.change(first, body="Use the latest request. " * 10 + "End.")
+        self.assertEqual(self.resume(max_tokens=80)["withheld"], {"superseded": 1, "budget": 1})
+        done = self.change(current, "completed", "")
+        self.change(done, body="Revive the requirement.")
+        self.assertEqual(self.resume()["retained_ids"], [])

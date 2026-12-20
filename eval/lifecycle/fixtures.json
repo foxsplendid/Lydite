@@ -1,0 +1,66 @@
+{
+  "camel": {
+    "repo": "jpvanhal/inflection",
+    "path": "inflection/__init__.py",
+    "base": "adf22ed832507f43c07aa53e0d92342f89dd7b49",
+    "fix": "f06593039c0675f8c44b7981ffe0d707062e29ae",
+    "base_sha256": "709591c4185ff9667512773e48d308ef940747a68598d3f9c512504bba9d6af4",
+    "fix_sha256": "2f7a1dbef3b6908672e43473c85231b0e7b68fd9c5d72241ea86f9e25f238ed7"
+  },
+  "bytes": {
+    "repo": "giampaolo/psutil",
+    "path": "psutil/_common.py",
+    "base": "4a82ba9fd529b58dc1aa90e15d85ef61120e28d6",
+    "fix": "5b2f5ed1de23f38f4f877fcb7d26074b3a954a48",
+    "base_sha256": "1c897a6b018b362fbbbfdacff34b7df32305aca07c002def1a8f2d13a56a1e43",
+    "fix_sha256": "e2e51a13023254e0199fd7ebccd9ef371a4da334ea3a2e7f723d2f21f698a361"
+  },
+  "time": {
+    "repo": "tqdm/tqdm",
+    "path": "tqdm/std.py",
+    "base": "8c175ea97fdf586a10b21def09c27c0218b17bad",
+    "fix": "9bcd04b3ba730c8bceb3c39d84850457660632fc",
+    "base_sha256": "8ab16189cd22d7e914db37a3241d3109988749a3173a1f29aab806cc1d410483",
+    "fix_sha256": "264498b60614954f1ef6665b786cc33d28dfad195aaea1bc9b9aa7fadd2ac975"
+  },
+  "geo": {
+    "repo": "tkrajina/gpxpy",
+    "path": "gpxpy/geo.py",
+    "base": "056cdfc34677f85b0185abffb855d2de01520da7",
+    "fix": "2ca1f600e45d07055ff25944247d6973599f160e",
+    "base_sha256": "43bfaf407393e3e3b9f0361395d382431098cbbf541d04a18d78544d8fcf837d",
+    "fix_sha256": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+  },
+  "pointer": {
+    "repo": "stefankoegl/python-json-pointer",
+    "path": "jsonpointer.py",
+    "base": "34f71611cfe2c71ec42c8e3b9b93ff2085e1fe49",
+    "fix": "a52a5ff494cd2e5fdaf07f17810f35bca940fa27",
+    "base_sha256": "c682789666d06f2ff102c7b6cc13f605030a74fb4fc59172d1d7f64cc10c88e3",
+    "fix_sha256": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+  },
+  "ice": {
+    "repo": "gruns/icecream",
+    "path": "icecream/icecream.py",
+    "base": "851d1807c8436a239509a049fbe39533cd1d437a",
+    "fix": "f9772583e0a950a1660b9977b3f0cac9d1ef3ac3",
+    "base_sha256": "c41952d6e6a406da6ccf6babbaff4ac6a67a03e89dd6acecda6701548cb0158c",
+    "fix_sha256": "4019aab9dddad842d1ba599c5aa21214ecd98637cbf584aedfcb38d7b93ff05d"
+  },
+  "records": {
+    "repo": "kennethreitz/records",
+    "path": "records.py",
+    "base": "5941ab2798cb91455b6424a9564c9cd680475fbe",
+    "fix": "a1ebddef8a9e8c19771a2544fdd0da6a7f3dd3ca",
+    "base_sha256": "e1813a36215156e8eb84ac5021880592d6f61a5382287d42a80ecb9cb1d5ad5e",
+    "fix_sha256": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+  },
+  "path": {
+    "repo": "mahmoud/glom",
+    "path": "glom/core.py",
+    "base": "e515fb33c7af491c6a20b2618591736361bb1d08",
+    "fix": "6fd41340f30519ddc64a546ad2703dfe53f12356",
+    "base_sha256": "a5ce24b1f5ab0a73121852861cb5e816c87cf476a194d5abd6deff2d399195cb",
+    "fix_sha256": "38de28eb01d84449f7bc56f0fa578a5403932742707eebdc9064e1105ac5532f"
+  }
+}

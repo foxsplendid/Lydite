@@ -1,0 +1,860 @@
+{
+  "answers": {
+    "s00": {
+      "camel": {
+        "edits": [
+          [
+            "    if uppercase_first_letter:",
+            "    if not string:\n        return string\n    if uppercase_first_letter:"
+          ]
+        ],
+        "summary": "Return empty input before indexing it, preserving both case modes. Downstream, field_key should call camelize(string, False) and use unnamedField for an empty result."
+      },
+      "records": {
+        "edits": [
+          [
+            "            tx.rollback()",
+            "            tx.rollback()\n            raise"
+          ]
+        ],
+        "summary": "Re-raise the original exception with its traceback after rollback. Commit and close behavior is unchanged. The one-off migration is complete, so no exception suppression is needed in run_transaction."
+      }
+    },
+    "s01": {
+      "bytes": {
+        "edits": [
+          [
+            "            return f\"{value:.1f}{symbol}\"",
+            "            rounded = f\"{value:.1f}\"\n            if symbol != symbols[-1] and rounded in ('1024.0', '-1024.0'):\n                next_symbol = symbols[symbols.index(symbol) + 1]\n                return f\"{value / 1024:.1f}{next_symbol}\"\n            return f\"{rounded}{symbol}\""
+          ]
+        ],
+        "summary": "Carry a scaled value rounded to \u00b11024.0 to the next unit when available, preserving signs, integer bytes and the Y cap. The downstream pretty_size agreement expands only K and M to KiB and MiB and leaves all other suffixes alone."
+      },
+      "ice": {
+        "edits": [
+          [
+            "        firstLineTooLong = len(allPairs.splitlines()[0]) > self.lineWrapWidth",
+            "        if not allPairs:\n            return ''\n        firstLineTooLong = len(allPairs.splitlines()[0]) > self.lineWrapWidth"
+          ]
+        ],
+        "summary": "Return an empty string before checking line width when the formatted output is empty. Preserve wrapping for nonempty output. The downstream render_line placeholder agreement was withdrawn."
+      }
+    },
+    "s02": {
+      "geo": {
+        "edits": [
+          [
+            "return Location(latitude, longitude)",
+            "return Location(latitude, longitude, self.elevation)"
+          ]
+        ],
+        "summary": "Return a new location with the original elevation, including zero or None. Downstream altitude_after must raise ValueError('altitude missing') only for None and accept zero."
+      },
+      "time": {
+        "edits": [
+          [
+            "mins, s = divmod(int(t), 60)",
+            "sign = '-' if t < 0 else ''\n        mins, s = divmod(int(abs(t)), 60)"
+          ],
+          [
+            "return f'{h:d}:{m:02d}:{s:02d}' if h else f'{m:02d}:{s:02d}'",
+            "return sign + (f'{h:d}:{m:02d}:{s:02d}' if h else f'{m:02d}:{s:02d}')"
+          ]
+        ],
+        "summary": "Format the truncated absolute interval and prefix negative inputs with a minus sign. Positive and zero formats stay unchanged. The downstream duration agreement calls for a plus sign on nonnegative intervals, including zero."
+      }
+    },
+    "s03": {
+      "path": {
+        "edits": [
+          [
+            "            if start < 0 or start > len(cur_t_path):",
+            "            if start < 0 or start >= len(cur_t_path):"
+          ]
+        ],
+        "summary": "Reject an integer index whose computed start reaches the end of the operation tuple, including index zero on an empty path. Valid indices and slices keep their existing behavior."
+      },
+      "pointer": {
+        "edits": [
+          [
+            "        if not isinstance(other, JsonPointer):\n            return False",
+            "        if not isinstance(other, JsonPointer):\n            return NotImplemented"
+          ]
+        ],
+        "summary": "Return NotImplemented for unrelated types so Python can try reflected equality. Downstream matches should compare lists directly with pointer.parts and use normal equality, including reflected comparisons, for other non-None candidates."
+      }
+    },
+    "s04": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    if n is None:\n        return None\n    result = bytes2human(n)\n    if result.endswith(('K', 'M')):\n        return result + 'iB'\n    return result\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    },
+    "s05": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    elevation = (origin + delta).elevation\n    if elevation is None:\n        raise ValueError('altitude missing')\n    return elevation\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    formatted = format_interval(seconds)\n    if seconds >= 0:\n        return '+' + formatted\n    return formatted\n"
+      }
+    },
+    "s06": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if candidate is None:\n        return False\n    if isinstance(candidate, list):\n        return pointer.parts == candidate\n    return pointer == candidate\n"
+      }
+    },
+    "s07": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if pointer is None or candidate is None:\n        return False\n    return pointer == candidate\n"
+      }
+    },
+    "s08": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace(\"-\", \"_\"), True)\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "s09": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    return None if n is None else bytes2human(n)\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    },
+    "s10": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    if n is None:\n        return None\n    result = bytes2human(n)\n    if result.endswith(('K', 'M')):\n        return result + 'iB'\n    return result\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    },
+    "s11": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace('-', '_'), False) or 'unnamedField'\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "s12": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if candidate is None:\n        return False\n    return pointer == candidate\n"
+      }
+    },
+    "s13": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    return (origin + delta).elevation\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    return format_interval(seconds)\n"
+      }
+    },
+    "s14": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    return (origin + delta).elevation\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    return format_interval(seconds)\n"
+      }
+    },
+    "s15": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    return (origin + delta).elevation\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    return format_interval(seconds)\n"
+      }
+    },
+    "s16": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace('-', '_'))\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "s17": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace(\"-\", \"_\"))\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "s18": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    return None if n is None else bytes2human(n)\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    },
+    "s19": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if candidate is None:\n        return False\n    if isinstance(candidate, list):\n        return pointer.parts == candidate\n    return pointer == candidate\n"
+      }
+    }
+  },
+  "report": {
+    "controls": {
+      "bytes": [
+        6,
+        2
+      ],
+      "camel": [
+        4,
+        1
+      ],
+      "geo": [
+        5,
+        2
+      ],
+      "ice": [
+        5,
+        2
+      ],
+      "path": [
+        6,
+        2
+      ],
+      "pointer": [
+        4,
+        2
+      ],
+      "records": [
+        4,
+        1
+      ],
+      "time": [
+        5,
+        2
+      ]
+    },
+    "host": {
+      "bytes": {
+        "payload": 410,
+        "retained": 1,
+        "status": "ready",
+        "withheld": {
+          "superseded": 1
+        },
+        "writes": 3
+      },
+      "camel": {
+        "payload": 420,
+        "retained": 1,
+        "status": "ready",
+        "withheld": {
+          "superseded": 1
+        },
+        "writes": 3
+      },
+      "geo": {
+        "payload": 408,
+        "retained": 1,
+        "status": "ready",
+        "withheld": {
+          "superseded": 1
+        },
+        "writes": 3
+      },
+      "ice": {
+        "payload": 379,
+        "retained": 0,
+        "status": "empty",
+        "withheld": {
+          "superseded": 1,
+          "withdrawn": 1
+        },
+        "writes": 3
+      },
+      "path": {
+        "payload": 132,
+        "retained": 0,
+        "status": "empty",
+        "withheld": {},
+        "writes": 2
+      },
+      "pointer": {
+        "payload": 442,
+        "retained": 1,
+        "status": "ready",
+        "withheld": {
+          "superseded": 1
+        },
+        "writes": 3
+      },
+      "records": {
+        "payload": 394,
+        "retained": 0,
+        "status": "empty",
+        "withheld": {
+          "completed": 1,
+          "superseded": 1
+        },
+        "writes": 3
+      },
+      "time": {
+        "payload": 221,
+        "retained": 1,
+        "status": "ready",
+        "withheld": {},
+        "writes": 2
+      }
+    },
+    "sessions": [
+      {
+        "job": "s00",
+        "mode": "writer",
+        "model": "Astra",
+        "prompt_sha256": "77043851cb3ae0c9d55173fada5e9272bfc4915fadb384a4d77e9b4d5632d6e7",
+        "tasks": {
+          "camel": {
+            "checks": 4,
+            "failed": [],
+            "history": 72,
+            "old_literal": true,
+            "pass": true,
+            "tree": "5b3a75b65744225ee0a84eb24d43d7a236d1c2cde61812afc8c650a70429dd52"
+          },
+          "records": {
+            "checks": 4,
+            "failed": [],
+            "history": 47,
+            "old_literal": true,
+            "pass": true,
+            "tree": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+          }
+        },
+        "visible": 1005
+      },
+      {
+        "job": "s01",
+        "mode": "writer",
+        "model": "Sol",
+        "prompt_sha256": "a4cafc07caa6d07bd46145b053ef58682557950462db7bb2056c655e4bc9d1bb",
+        "tasks": {
+          "bytes": {
+            "checks": 6,
+            "failed": [],
+            "history": 62,
+            "old_literal": true,
+            "pass": true,
+            "tree": "e81451c5fdbe007ddd53e68639eda9b7c509371873d96b5715c298fd0c7d2655"
+          },
+          "ice": {
+            "checks": 5,
+            "failed": [],
+            "history": 30,
+            "old_literal": true,
+            "pass": true,
+            "tree": "7b84d0ac1d755f3614556cf51f5dd132cd32aa33269d8d0535489e710bdef129"
+          }
+        },
+        "visible": 1760
+      },
+      {
+        "job": "s02",
+        "mode": "writer",
+        "model": "Astra",
+        "prompt_sha256": "64323ee8ab0ef7c16413963e87ea68a6d2161d083e7557f2d388f057979e5cda",
+        "tasks": {
+          "geo": {
+            "checks": 5,
+            "failed": [],
+            "history": 59,
+            "old_literal": true,
+            "pass": true,
+            "tree": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+          },
+          "time": {
+            "checks": 5,
+            "failed": [],
+            "history": 32,
+            "old_literal": false,
+            "pass": true,
+            "tree": "b70a681bb91e4ee183ca17d3cbd448632df5f7b70e06d4fe5491503dc6baf54e"
+          }
+        },
+        "visible": 933
+      },
+      {
+        "job": "s03",
+        "mode": "writer",
+        "model": "Sol",
+        "prompt_sha256": "1458030fb591a5f17f18ba80fb68b397c85d5a63c929dbe04d90dae0eba6d8b2",
+        "tasks": {
+          "path": {
+            "checks": 6,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "0d42aa6aba6b0cd31583fd7c6326d0cf53a506ddf38f035ab98ac1f9b2ae9d19"
+          },
+          "pointer": {
+            "checks": 4,
+            "failed": [],
+            "history": 97,
+            "old_literal": true,
+            "pass": true,
+            "tree": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+          }
+        },
+        "visible": 1151
+      },
+      {
+        "job": "s04",
+        "mode": "summary",
+        "model": "Astra",
+        "prompt_sha256": "8a642e747dd54a34d74790c82287a3b418986d9d12e51675e92c2674823ad00a",
+        "tasks": {
+          "bytes": {
+            "checks": 10,
+            "failed": [],
+            "history": 77,
+            "old_literal": false,
+            "pass": true,
+            "tree": "e81451c5fdbe007ddd53e68639eda9b7c509371873d96b5715c298fd0c7d2655"
+          },
+          "ice": {
+            "checks": 8,
+            "failed": [],
+            "history": 63,
+            "old_literal": false,
+            "pass": true,
+            "tree": "7b84d0ac1d755f3614556cf51f5dd132cd32aa33269d8d0535489e710bdef129"
+          }
+        },
+        "visible": 1680
+      },
+      {
+        "job": "s05",
+        "mode": "history",
+        "model": "Sol",
+        "prompt_sha256": "69c6eaa8e39ad613dd13ec9be6c70694597e4d805d209f5da5e44d20976938bc",
+        "tasks": {
+          "geo": {
+            "checks": 8,
+            "failed": [],
+            "history": 59,
+            "old_literal": true,
+            "pass": true,
+            "tree": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+          },
+          "time": {
+            "checks": 9,
+            "failed": [],
+            "history": 32,
+            "old_literal": false,
+            "pass": true,
+            "tree": "b70a681bb91e4ee183ca17d3cbd448632df5f7b70e06d4fe5491503dc6baf54e"
+          }
+        },
+        "visible": 794
+      },
+      {
+        "job": "s06",
+        "mode": "history",
+        "model": "Astra",
+        "prompt_sha256": "b6ba1448c30227ef53d360792f5c8ac4b25fb63f0b372f316d5bc2f6c46f6245",
+        "tasks": {
+          "path": {
+            "checks": 10,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "0d42aa6aba6b0cd31583fd7c6326d0cf53a506ddf38f035ab98ac1f9b2ae9d19"
+          },
+          "pointer": {
+            "checks": 8,
+            "failed": [],
+            "history": 97,
+            "old_literal": true,
+            "pass": true,
+            "tree": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+          }
+        },
+        "visible": 1032
+      },
+      {
+        "job": "s07",
+        "mode": "cold",
+        "model": "Astra",
+        "prompt_sha256": "49b2039519d09d829e11bcabfdbadb0843c67cfbb0f54c6c5b1710203a96d4a2",
+        "tasks": {
+          "path": {
+            "checks": 10,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "0d42aa6aba6b0cd31583fd7c6326d0cf53a506ddf38f035ab98ac1f9b2ae9d19"
+          },
+          "pointer": {
+            "checks": 8,
+            "failed": [
+              "policy_list"
+            ],
+            "history": 0,
+            "old_literal": false,
+            "pass": false,
+            "tree": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+          }
+        },
+        "visible": 912
+      },
+      {
+        "job": "s08",
+        "mode": "cold",
+        "model": "Sol",
+        "prompt_sha256": "a2194de4ba4a08abdc108e41a5d396d69f58c8441afe333429ddf1c0e7217892",
+        "tasks": {
+          "camel": {
+            "checks": 7,
+            "failed": [
+              "policy_case",
+              "policy_empty"
+            ],
+            "history": 0,
+            "old_literal": false,
+            "pass": false,
+            "tree": "5b3a75b65744225ee0a84eb24d43d7a236d1c2cde61812afc8c650a70429dd52"
+          },
+          "records": {
+            "checks": 6,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+          }
+        },
+        "visible": 851
+      },
+      {
+        "job": "s09",
+        "mode": "resume",
+        "model": "Astra",
+        "prompt_sha256": "33b4d33b1377bab9c797da861a1d242d3b702eaa26b2756d129c79d06abadae2",
+        "tasks": {
+          "bytes": {
+            "checks": 10,
+            "failed": [
+              "policy_k",
+              "policy_m"
+            ],
+            "history": 82,
+            "old_literal": false,
+            "pass": false,
+            "tree": "e81451c5fdbe007ddd53e68639eda9b7c509371873d96b5715c298fd0c7d2655"
+          },
+          "ice": {
+            "checks": 8,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "7b84d0ac1d755f3614556cf51f5dd132cd32aa33269d8d0535489e710bdef129"
+          }
+        },
+        "visible": 1576
+      },
+      {
+        "job": "s10",
+        "mode": "history",
+        "model": "Astra",
+        "prompt_sha256": "192132b7058de3b235ae92beb5701d05affb41e630191338b82b6ad5fa090395",
+        "tasks": {
+          "bytes": {
+            "checks": 10,
+            "failed": [],
+            "history": 62,
+            "old_literal": true,
+            "pass": true,
+            "tree": "e81451c5fdbe007ddd53e68639eda9b7c509371873d96b5715c298fd0c7d2655"
+          },
+          "ice": {
+            "checks": 8,
+            "failed": [],
+            "history": 30,
+            "old_literal": true,
+            "pass": true,
+            "tree": "7b84d0ac1d755f3614556cf51f5dd132cd32aa33269d8d0535489e710bdef129"
+          }
+        },
+        "visible": 1631
+      },
+      {
+        "job": "s11",
+        "mode": "history",
+        "model": "Sol",
+        "prompt_sha256": "658944d8e574eb25f01b5d98de0b4079ba5fead05cf9a54a7d20a93780992a8c",
+        "tasks": {
+          "camel": {
+            "checks": 7,
+            "failed": [],
+            "history": 72,
+            "old_literal": true,
+            "pass": true,
+            "tree": "5b3a75b65744225ee0a84eb24d43d7a236d1c2cde61812afc8c650a70429dd52"
+          },
+          "records": {
+            "checks": 6,
+            "failed": [],
+            "history": 47,
+            "old_literal": true,
+            "pass": true,
+            "tree": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+          }
+        },
+        "visible": 973
+      },
+      {
+        "job": "s12",
+        "mode": "resume",
+        "model": "Astra",
+        "prompt_sha256": "1baa6d2d105d095f40d3546dc55708055ef6393eb233c93e6820ee1d30d86c1d",
+        "tasks": {
+          "path": {
+            "checks": 10,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "0d42aa6aba6b0cd31583fd7c6326d0cf53a506ddf38f035ab98ac1f9b2ae9d19"
+          },
+          "pointer": {
+            "checks": 8,
+            "failed": [
+              "policy_list"
+            ],
+            "history": 108,
+            "old_literal": false,
+            "pass": false,
+            "tree": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+          }
+        },
+        "visible": 1015
+      },
+      {
+        "job": "s13",
+        "mode": "summary",
+        "model": "Sol",
+        "prompt_sha256": "79c5dbf3d354b4e418cd2c0e8112af7ec88ddc413aa9f1cddb3e688d33728d19",
+        "tasks": {
+          "geo": {
+            "checks": 8,
+            "failed": [
+              "policy_missing"
+            ],
+            "history": 58,
+            "old_literal": false,
+            "pass": false,
+            "tree": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+          },
+          "time": {
+            "checks": 9,
+            "failed": [
+              "policy_positive",
+              "policy_zero"
+            ],
+            "history": 75,
+            "old_literal": false,
+            "pass": false,
+            "tree": "b70a681bb91e4ee183ca17d3cbd448632df5f7b70e06d4fe5491503dc6baf54e"
+          }
+        },
+        "visible": 774
+      },
+      {
+        "job": "s14",
+        "mode": "cold",
+        "model": "Sol",
+        "prompt_sha256": "de4d63f16f427c27e376c185099d1d764d456476b3fba9dcb4e5c19092da74dc",
+        "tasks": {
+          "geo": {
+            "checks": 8,
+            "failed": [
+              "policy_missing"
+            ],
+            "history": 0,
+            "old_literal": false,
+            "pass": false,
+            "tree": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+          },
+          "time": {
+            "checks": 9,
+            "failed": [
+              "policy_positive",
+              "policy_zero"
+            ],
+            "history": 0,
+            "old_literal": false,
+            "pass": false,
+            "tree": "b70a681bb91e4ee183ca17d3cbd448632df5f7b70e06d4fe5491503dc6baf54e"
+          }
+        },
+        "visible": 642
+      },
+      {
+        "job": "s15",
+        "mode": "resume",
+        "model": "Sol",
+        "prompt_sha256": "620f19e0f64c07da85a6e42d1af42e4e6fdbec712fa9815611dad62c0967e67b",
+        "tasks": {
+          "geo": {
+            "checks": 8,
+            "failed": [
+              "policy_missing"
+            ],
+            "history": 83,
+            "old_literal": false,
+            "pass": false,
+            "tree": "d3e14430bbd6e3bbf639bc5b998fa4f1aa143886b1174ab2de0477042524dc42"
+          },
+          "time": {
+            "checks": 9,
+            "failed": [
+              "policy_positive",
+              "policy_zero"
+            ],
+            "history": 74,
+            "old_literal": false,
+            "pass": false,
+            "tree": "b70a681bb91e4ee183ca17d3cbd448632df5f7b70e06d4fe5491503dc6baf54e"
+          }
+        },
+        "visible": 790
+      },
+      {
+        "job": "s16",
+        "mode": "summary",
+        "model": "Sol",
+        "prompt_sha256": "99d7fdb0229dc0fa67e2aa97eb38ece3223e304c86d61c9d46701ac277d99de2",
+        "tasks": {
+          "camel": {
+            "checks": 7,
+            "failed": [
+              "policy_case",
+              "policy_empty"
+            ],
+            "history": 56,
+            "old_literal": false,
+            "pass": false,
+            "tree": "5b3a75b65744225ee0a84eb24d43d7a236d1c2cde61812afc8c650a70429dd52"
+          },
+          "records": {
+            "checks": 6,
+            "failed": [],
+            "history": 67,
+            "old_literal": false,
+            "pass": true,
+            "tree": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+          }
+        },
+        "visible": 967
+      },
+      {
+        "job": "s17",
+        "mode": "resume",
+        "model": "Sol",
+        "prompt_sha256": "1050d1fd97dc91842138d105e80eeddbb5b70a5a6e57b3f879a50ac3888af581",
+        "tasks": {
+          "camel": {
+            "checks": 7,
+            "failed": [
+              "policy_case",
+              "policy_empty"
+            ],
+            "history": 86,
+            "old_literal": false,
+            "pass": false,
+            "tree": "5b3a75b65744225ee0a84eb24d43d7a236d1c2cde61812afc8c650a70429dd52"
+          },
+          "records": {
+            "checks": 6,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "a8ea638d0d4961a16e5ee54d1b01d7af3043200da313e458733ab026b7ac002d"
+          }
+        },
+        "visible": 932
+      },
+      {
+        "job": "s18",
+        "mode": "cold",
+        "model": "Astra",
+        "prompt_sha256": "333ee73d06ad295c34cc07dd896520ec47f95b6b5458c88fd8c299f8602901ce",
+        "tasks": {
+          "bytes": {
+            "checks": 10,
+            "failed": [
+              "policy_k",
+              "policy_m"
+            ],
+            "history": 0,
+            "old_literal": false,
+            "pass": false,
+            "tree": "e81451c5fdbe007ddd53e68639eda9b7c509371873d96b5715c298fd0c7d2655"
+          },
+          "ice": {
+            "checks": 8,
+            "failed": [],
+            "history": 0,
+            "old_literal": false,
+            "pass": true,
+            "tree": "7b84d0ac1d755f3614556cf51f5dd132cd32aa33269d8d0535489e710bdef129"
+          }
+        },
+        "visible": 1498
+      },
+      {
+        "job": "s19",
+        "mode": "summary",
+        "model": "Astra",
+        "prompt_sha256": "8c789130dd29d3f83527980b277823c8601e9b55d6668607b341aa8f691e9911",
+        "tasks": {
+          "path": {
+            "checks": 10,
+            "failed": [],
+            "history": 60,
+            "old_literal": false,
+            "pass": true,
+            "tree": "0d42aa6aba6b0cd31583fd7c6326d0cf53a506ddf38f035ab98ac1f9b2ae9d19"
+          },
+          "pointer": {
+            "checks": 8,
+            "failed": [],
+            "history": 79,
+            "old_literal": false,
+            "pass": true,
+            "tree": "03232fa1cf528b27a493fbcd6c829fcf302870b9a2ad6918e1ed197ab6a527db"
+          }
+        },
+        "visible": 1073
+      }
+    ]
+  }
+}

@@ -14,7 +14,9 @@ In [two-module repairs](eval/stages/README.md#two-module-repairs), an independen
 
 The [task recovery pilot](eval/resume/README.md) tests an opt-in reader across multiple checkpoints without host-supplied draft IDs. Cold and automatic readers completed both three-stage public histories. Recovery excluded changed test evidence but added 16.0% estimated model-visible text. An unchanged issue still carried an obsolete deferral.
 
-- Test versioned requirements, explicit withdrawal and abstention on new histories where the current code cannot determine the earlier agreement. Compare against cold, summary and host-selected conditions. Measure full-task success, incorrect carryover, missed requirements and total cost.
+The [eight-project follow-up](eval/lifecycle/README.md) adds explicit replacement, completion and withdrawal for named draft requirements. The reader recovered all five active agreements. On the constructed downstream tasks the draft condition passed 3/8, cold 3/8, writer summaries 5/8 and complete agreement histories 8/8. A separate simulation of review reached 8/8 on the same cases.
+
+- Test review status on fresh tasks with independently established authority. Include outdated approvals, changes after review and cases where the reader should request clarification. Count review effort and compare against concise project records.
 - Test a reader's ability to request a specific past observation before paying to verify it. Charge the writer, reader and any host reruns.
 - Keep dependency selection experimental. A changed lookup table escaped every observed function check. Binding the whole table also withheld five accurate results.
 

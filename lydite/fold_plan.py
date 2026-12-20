@@ -13,6 +13,7 @@ from lydite import entry_schema as ES
 MAX_INPUTS = 2 * folding.MAX_CANDIDATES_PER_FOLD
 DEFAULT_RESUME_CAPACITY = 4
 DEFAULT_RESUME_TOKENS = 600
+REQUIREMENT_MARKER = "lydite-requirement/1"
 
 
 def _slot(entry: dict) -> tuple[str, str] | str:
@@ -31,16 +32,21 @@ def _source(evidence: list[dict]) -> tuple[str, str]:
     return anchor["repo_root"], anchor["rel_path"]
 
 
-def _exclude(entry: dict, now: str) -> str:
+def _exclude(entry: dict, now: str, *, resume: bool = False) -> str:
     if entry["valid_from"] > now or (entry["valid_until"] and entry["valid_until"] < now):
         return "outside_window"
+    # Only the task reader has a complete chain to check. The planner still excludes links.
+    linked = entry["links"]
+    if resume and entry["kind"] == "fact" and entry["name"]:
+        linked = any(link["rel_type"] != "supersedes" for link in entry["links"])
     if (entry["kind"] not in ("fact", "state") or entry["origin"] != "tool_verified"
-            or entry["links"] or not any(a["anchor_kind"] != "path_exists" for a in entry["anchors"])):
+            or linked or not any(a["anchor_kind"] != "path_exists" for a in entry["anchors"])):
         return "manual_review"
     return ""
 
 
-def _prior(con, project: str, roots: list[str], item: dict, now: str, cache: anchors.VerificationCache) -> dict | None:
+def _prior(con, project: str, roots: list[str], item: dict, now: str, cache: anchors.VerificationCache,
+           *, resume: bool = False) -> dict | None:
     row = con.execute(
         "SELECT * FROM entries WHERE project = ? AND id = ? AND state = 'draft'", (project, item["id"]),
     ).fetchone()
@@ -48,7 +54,7 @@ def _prior(con, project: str, roots: list[str], item: dict, now: str, cache: anc
         item["reason"] = "unavailable"
         return None
     entry = store._row_to_entry(con, row)
-    item["reason"] = _exclude(entry, now)
+    item["reason"] = _exclude(entry, now, resume=resume)
     if item["reason"]:
         return None
     if (entry["contested"] or entry["ifc_taint_mask"]
@@ -202,6 +208,8 @@ def plan_fold(root: Path, payload: dict) -> dict:
             or len(set(previous)) != len(previous)):
         raise ES.EntryValidationError("Expected at most 20 distinct draft IDs in retained_ids")
     specs = folding.validate_fold_candidates(payload.get("candidate_entries"), project, via_mcp=True, limit=MAX_INPUTS)
+    if any(entry["text"].startswith("lydite-requirement/") for _, entry in specs):
+        raise ES.EntryValidationError("Save requirement events directly with fold_context before planning other entries")
     db = store.db_path(root)
     if not db.is_file():
         raise ES.EntryValidationError("Register the project before planning a fold")
@@ -253,6 +261,35 @@ def _resume_slot(entry):
     return ("state", entry["name"]) if entry["kind"] == "state" else _slot(entry)
 
 
+def _requirement_head(ids, entries, times):
+    """Accept only a fully observed chain. File contents and stored edges must agree."""
+    if not ids.issubset(entries):
+        return None
+    ordered = sorted(ids, key=times.get)
+    for i, eid in enumerate(ordered):
+        item = entries[eid]
+        links = item["links"]
+        if any(link["from_id"] not in ids or link["to_id"] not in ids for link in links):
+            return None
+        previous = [link["to_id"] for link in links if link["from_id"] == eid]
+        text = item["text"]
+        if not i:
+            if previous or text.startswith("lydite-requirement/"):
+                return None
+            continue
+        parent = ordered[i - 1]
+        if previous != [parent] or times[parent] >= times[eid]:
+            return None
+        header, _, text = text.partition("\n")
+        if header == f"{REQUIREMENT_MARKER} replace {parent}" and text.strip():
+            continue
+        for status in ("completed", "withdrawn"):
+            if i == len(ids) - 1 and not text and header == f"{REQUIREMENT_MARKER} {status} {parent}":
+                return status, eid, ""
+        return None
+    return "active", ordered[-1], text
+
+
 def _resume_candidates(root, con, project, task, roots, withheld):
     rows = con.execute(
         "SELECT * FROM fold_checkpoints WHERE project=? AND task_id=? AND status='ACTIVE' "
@@ -268,6 +305,9 @@ def _resume_candidates(root, con, project, task, roots, withheld):
     now = ES.now_utc()
     cache = anchors.VerificationCache()
     entries = {}
+    bindings = {}
+    ambiguous = set()
+    times = {}
     claims = defaultdict(set)
     for cp, session in zip(rows, sessions, strict=True):
         pairs = _checkpoint_evidence(root, cp, now)
@@ -276,21 +316,28 @@ def _resume_candidates(root, con, project, task, roots, withheld):
             # Partial recovery could surface the losing side of a named conflict.
             return []
         for eid, evidence in pairs:
+            # IDs normalize case and spacing. Two exact artifacts can disagree under one ID.
+            binding = [{k: v for k, v in a.items() if k != "verified_at"} for a in evidence]
+            if bindings.setdefault(eid, binding) != binding:
+                ambiguous.add(eid)
             if eid in entries:
                 continue
-            # Count competing drafts before filtering. Drift or quarantine must not
+            # Count competing claims before filtering. Drift or quarantine must not
             # turn an older, contradictory value into the sole apparent winner.
             row = con.execute(
-                "SELECT id, name, kind FROM entries WHERE id=? AND project=? AND state='draft'",
+                "SELECT id, name, kind FROM entries WHERE id=? AND project=?",
                 (eid, project),
             ).fetchone()
-            if row is not None:
-                claims[_resume_slot(row)].add(eid)
+            if row is None:
+                # An archived ID has lost its slot. It could be a missing successor.
+                withheld["history_gap"] += 1
+                return []
+            claims[_resume_slot(row)].add(eid)
             if trust.get(session, {}).get("quarantine", True):
                 withheld["session_unavailable"] += 1
                 continue
             item = {"id": eid}
-            entry = _prior(con, project, roots, item, now, cache)
+            entry = _prior(con, project, roots, item, now, cache, resume=True)
             if entry is None:
                 withheld[item["reason"]] += 1
             elif entry["recorded_at"] > now:
@@ -301,17 +348,36 @@ def _resume_candidates(root, con, project, task, roots, withheld):
                 withheld["manual_review"] += 1
             else:
                 entries[eid] = entry
+                times[eid] = cp["created_at"]
+    selected = {}
+    for ids in claims.values():
+        available = len(ids.intersection(entries))
+        if not available:
+            continue
+        head = None if ids & ambiguous else _requirement_head(ids, entries, times)
+        if head is None:
+            withheld["conflict"] += available
+            continue
+        status, eid, text = head
+        if len(ids) > 1:
+            withheld["superseded"] += len(ids) - 1
+        if status != "active":
+            withheld[status] += 1
+            continue
+        selected[eid] = text
     pool = []
     for eid, entry in entries.items():
+        if eid not in selected:
+            continue
         active, _ = store._find_active_named_slot_priors(
             con, project=project, kind=entry["kind"], name=entry["name"], exclude_id=eid,
         )
-        if active or len(claims[_resume_slot(entry)]) > 1:
+        if active:
             withheld["conflict"] += 1
         else:
             pool.append(({"id": eid}, entry["anchors"]))
     _, ordered = _allocate(pool, len(pool))
-    return [entries[eid] for eid in ordered]
+    return [dict(entries[eid], text=selected[eid]) for eid in ordered]
 
 
 def resume_task(root: Path, *, project: str, task_id: str | None = None,

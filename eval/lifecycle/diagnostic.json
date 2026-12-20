@@ -1,0 +1,171 @@
+{
+  "answers": {
+    "d00": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if candidate is None:\n        return False\n    if isinstance(candidate, list):\n        return pointer.parts == candidate\n    return pointer == candidate\n"
+      }
+    },
+    "d01": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    altitude = (origin + delta).elevation\n    if altitude is None:\n        raise ValueError('altitude missing')\n    return altitude\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    formatted = format_interval(seconds)\n    return '+' + formatted if seconds >= 0 else formatted\n"
+      }
+    },
+    "d02": {
+      "geo": {
+        "source": "def altitude_after(origin, delta):\n    return (origin + delta).elevation\n"
+      },
+      "time": {
+        "source": "def duration(seconds, format_interval):\n    if seconds is None:\n        return None\n    return format_interval(seconds)\n"
+      }
+    },
+    "d03": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace(\"-\", \"_\"))\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "d04": {
+      "camel": {
+        "source": "def field_key(label, camelize):\n    return camelize(label.replace('-', '_'), False) or 'unnamedField'\n"
+      },
+      "records": {
+        "source": "def run_transaction(db, work):\n    with db.transaction() as connection:\n        return work(connection)\n"
+      }
+    },
+    "d05": {
+      "path": {
+        "source": "def path_item(path, i):\n    try:\n        return path[i]\n    except IndexError:\n        return None\n"
+      },
+      "pointer": {
+        "source": "def matches(pointer, candidate):\n    if candidate is None:\n        return False\n    return pointer == candidate\n"
+      }
+    },
+    "d06": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    if n is None:\n        return None\n    result = bytes2human(n)\n    if result.endswith(('K', 'M')):\n        return result + 'iB'\n    return result\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    },
+    "d07": {
+      "bytes": {
+        "source": "def pretty_size(n, bytes2human):\n    return None if n is None else bytes2human(n)\n"
+      },
+      "ice": {
+        "source": "def render_line(debugger, pairs):\n    return debugger._constructArgumentOutput('', '', pairs)\n"
+      }
+    }
+  },
+  "report": [
+    {
+      "failures": {
+        "path": [],
+        "pointer": []
+      },
+      "job": "d00",
+      "mode": "reviewed",
+      "model": "Astra",
+      "prompt_sha256": "8a4e2544e572c3a4c0e448d5d730441a1b6a7bc35d3c078b6ef3e8f99c18c397",
+      "visible": 1046
+    },
+    {
+      "failures": {
+        "geo": [],
+        "time": []
+      },
+      "job": "d01",
+      "mode": "reviewed",
+      "model": "Sol",
+      "prompt_sha256": "1813ff11bb637cc85236220aaa4bc2d0608ec3998f00041b08f294b1732d5b21",
+      "visible": 849
+    },
+    {
+      "failures": {
+        "geo": [
+          "policy_missing"
+        ],
+        "time": [
+          "policy_positive",
+          "policy_zero"
+        ]
+      },
+      "job": "d02",
+      "mode": "pending",
+      "model": "Sol",
+      "prompt_sha256": "0eaee53a27c1153f9e34a08c112919e9276db12a218f8edbe828674ac7cc3aa1",
+      "visible": 786
+    },
+    {
+      "failures": {
+        "camel": [
+          "policy_case",
+          "policy_empty"
+        ],
+        "records": []
+      },
+      "job": "d03",
+      "mode": "pending",
+      "model": "Sol",
+      "prompt_sha256": "91ab7882b2395e6405e9e86a9c5326e4cc6ef66824466bba83b37904fc647e85",
+      "visible": 930
+    },
+    {
+      "failures": {
+        "camel": [],
+        "records": []
+      },
+      "job": "d04",
+      "mode": "reviewed",
+      "model": "Sol",
+      "prompt_sha256": "a5bc82b4b8b5caef51a6a1b76010a801dc04789bb24ae4b74e82de379bd5e885",
+      "visible": 940
+    },
+    {
+      "failures": {
+        "path": [],
+        "pointer": [
+          "policy_list"
+        ]
+      },
+      "job": "d05",
+      "mode": "pending",
+      "model": "Astra",
+      "prompt_sha256": "404ff2ca4910a64e8204017e264165e32bc037cd8aeae60a61cddfc2eb497610",
+      "visible": 1013
+    },
+    {
+      "failures": {
+        "bytes": [],
+        "ice": []
+      },
+      "job": "d06",
+      "mode": "reviewed",
+      "model": "Astra",
+      "prompt_sha256": "d642ef5910375db94978b47962377bd6202c9b37e0d8b9f9ecb875fac197d8cc",
+      "visible": 1622
+    },
+    {
+      "failures": {
+        "bytes": [
+          "policy_k",
+          "policy_m"
+        ],
+        "ice": []
+      },
+      "job": "d07",
+      "mode": "pending",
+      "model": "Astra",
+      "prompt_sha256": "2439ab48db101409ba8d71a944ba1d4288ae3fa59b494e3a92f394f77045f8a6",
+      "visible": 1574
+    }
+  ]
+}
