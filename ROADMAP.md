@@ -12,7 +12,9 @@ In the [multi-stage pilot](eval/stages/README.md), readers chose where to inspec
 
 In [two-module repairs](eval/stages/README.md#two-module-repairs), an independently anchored requirement survived when test results went stale. With a relevant requirement chosen by the host, readers passed 6/6 versus 4/6 with test evidence alone in a retrospective Marshmallow comparison. On a separate TinyDB task with fixed scoring, the corresponding results were 7/8 versus 3/8. The groups used the same number of requests and adding the requirement increased estimated text cost. Among 512 simulated draft candidates, the relevant TinyDB requirement ranked seventh, outside the four available slots.
 
-- Test selection of prior requirements before showing them to readers. Compare against the host-selected case on new histories, including changed or withdrawn requirements. Measure incorrect carryover and missed requirements under the same budget.
+The [task recovery pilot](eval/resume/README.md) tests an opt-in reader across multiple checkpoints without host-supplied draft IDs. Cold and automatic readers completed both three-stage public histories. Recovery excluded changed test evidence but added 16.0% estimated model-visible text. An unchanged issue still carried an obsolete deferral.
+
+- Test versioned requirements, explicit withdrawal and abstention on new histories where the current code cannot determine the earlier agreement. Compare against cold, summary and host-selected conditions. Measure full-task success, incorrect carryover, missed requirements and total cost.
 - Test a reader's ability to request a specific past observation before paying to verify it. Charge the writer, reader and any host reruns.
 - Keep dependency selection experimental. A changed lookup table escaped every observed function check. Binding the whole table also withheld five accurate results.
 

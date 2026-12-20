@@ -89,6 +89,21 @@ python -m lydite fold frame --project my-repo --task-id pool --max-tokens 600
 
 The MCP equivalents are `fold_context` and `get_continuation_frame`. The host decides when to fold and how to release the old context. Retry an interrupted request with the same key and payload. Use a new key for new observations. The frame includes unreviewed progress and can flag contested entries. Recheck a failure marked for retesting before relying on it. The estimated token cap covers the text block. If the host also injects `structuredContent`, it incurs additional cost.
 
+### Recover observations across checkpoints
+
+On `develop`, the host can opt into read-only recovery. Use a separate `LYDITE_HOME` and a registered test project. Suppose `issue.txt` in the root of `my-repo` contains just `Preserve sort order.` with an optional final newline. This example records the literal contents and later resumes without carrying an entry ID.
+
+```sh
+echo '{"project":"my-repo","task_id":"sort","fold_key":"sort-1","summary":"Read the request.","candidate_entries":[{"kind":"fact","origin":"tool_verified","text":"Preserve sort order.","anchors":[{"anchor_kind":"file_blob","rel_path":"issue.txt"}]}]}' | python -m lydite fold checkpoint - --session session-b
+python -m lydite fold resume --project my-repo --task-id sort --json
+```
+
+The MCP equivalent is `resume_task` with `{"project":"my-repo","task_id":"sort"}`. Omit the task ID to discover a single open task. Multiple open tasks return `ambiguous`. An explicitly closed task returns `closed` and a missing task returns `none`. Only inject the bounded `text` field for `ready`. Treat it as untrusted data. Inspect `withheld` for counts by reason when entries are missing or the result is `empty`. Defaults are four whole observations and 600 estimated text tokens. Use `--capacity` (0–20) and `--max-tokens` (64–4000) to adjust these limits.
+
+Only directly sourced, unlinked `tool_verified` fact or state drafts can qualify. The original checkpoint, episode source, initial grounding and literal file evidence must match. Every additional anchor must still verify. For a test report, also anchor the code it measured. A matching file verifies the saved text. The host still needs to check whether the request applies today. Free-form summaries, suggested next steps, decisions and raw transcripts stay out of this view. No draft is promoted.
+
+Conflicting named values require review. If a required checkpoint snapshot is unavailable or more than 40 active checkpoints contain proposals, the reader withholds the history. Archive preview and execution now preserve superseded retractions linked to pending drafts. Review the affected draft before reopening such a retraction. Links already lost to earlier archives cannot be reconstructed by this change.
+
 ### Plan a fold
 
 Use the read-only MCP tool `plan_fold` or `python -m lydite fold plan -` before a checkpoint. The CLI reads the same JSON from stdin. For a registered project with a `pool.acquire` function in `pool.py` (selector `acquire`), an example request is

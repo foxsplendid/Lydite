@@ -45,6 +45,10 @@ python tools/check_public_tree.py
 
 `eval/continuity_eval.py` and the M4/M4+ cases in `eval/ablation_runner.py` are deterministic kernel checks. [EvoCodeMem](../benchmarks/evocodemem/README.md) runs a separate synthetic suite. Its default solver has access to fixture solutions. The [report](../benchmarks/evocodemem/results/BENCHMARK_REPORT.md) distinguishes cue exposure from observed violations and reports denominators.
 
+### Cross-model task recovery
+
+Follow the [paired pilot instructions](../eval/resume/README.md) to prepare nine pinned public files. Run `python -BS -m eval.resume "$FIXTURES"` from the repository root. The offline replay checks the actual model edits, request digests, test results and estimated text costs across fresh MCP processes. It does not contact models.
+
 ### Keyword handoff pilot
 
 Run `python -B eval/history_transfer.py diagnose` in a checkout with the four pinned Git revisions. The pilot reads historical source with `git show` and never imports it. Across three successive changes in this repository, five cases each start with three functions lacking a keyword. All failures are folded via MCP. A fresh server retrieves the handoff after the code changes. An independent AST check scores explicit parameter declarations. This check cannot establish runtime correctness.

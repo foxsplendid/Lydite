@@ -113,7 +113,7 @@ class TestMCPV2Server(unittest.TestCase):
             "params": {"_meta": {"traceId": "t-1"}},
         })
         self.assertEqual(disc["result"]["protocolVersion"], "2026-07-28")
-        self.assertEqual(len(disc["result"]["tools"]), 9)
+        self.assertEqual(len(disc["result"]["tools"]), 10)
 
         self.assertEqual(self.server.handle({"jsonrpc": "2.0", "id": 4, "method": "ping"})["result"], {})
         self.assertIsNone(self.server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}))
@@ -133,11 +133,12 @@ class TestMCPV2Server(unittest.TestCase):
             resps = [srv.handle(req) for req in doc["requests"]]
             self.assertEqual(resps[0]["result"]["protocolVersion"], doc["requests"][0]["params"]["protocolVersion"])
             self.assertIsNone(resps[1])
-            self.assertEqual(len(resps[2]["result"]["tools"]), 9)
+            self.assertEqual(len(resps[2]["result"]["tools"]), 10)
 
         # Verify readOnlyHint metadata accurately separates read vs write tools
         by_name = {t["name"]: t for t in mcp_server.TOOLS}
-        for rname in ("get_briefing", "search", "recall_procedures", "get_entry", "plan_fold", "get_continuation_frame"):
+        for rname in ("get_briefing", "search", "recall_procedures", "get_entry",
+                      "plan_fold", "resume_task", "get_continuation_frame"):
             self.assertTrue(by_name[rname]["annotations"]["readOnlyHint"])
         for wname in ("propose_entries", "record_outcome", "fold_context"):
             self.assertFalse(by_name[wname]["annotations"]["readOnlyHint"])

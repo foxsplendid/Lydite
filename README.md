@@ -186,6 +186,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `record_outcome` — Log `used` / `helped` / `failed` execution feedback on confirmed procedures.
 - `plan_fold` — [Choose observations within a slot limit](docs/USER_GUIDE.md#plan-a-fold) and recheck earlier draft evidence without writing to memory.
 - `fold_context` — Save a checkpoint, episode, draft proposals and grounded failed attempts.
+- `resume_task` — [Recover unconfirmed observations across checkpoints](docs/USER_GUIDE.md#recover-observations-across-checkpoints) for one active task without supplying draft IDs.
 - `get_continuation_frame` — Return bounded handoff text and separate structured diagnostics.
 
 **Run the local verification & ablation suite**:

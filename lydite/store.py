@@ -1696,6 +1696,14 @@ def _fetch_entry_anchors_ro(con: sqlite3.Connection, entry_id: str) -> tuple[lis
     return latest, all_ancs, max_rev
 
 
+def _draft_retractions_ro(con: sqlite3.Connection) -> set[str]:
+    """Keep the only link blocking a withdrawn draft until that draft is reviewed."""
+    return {r[0] for r in con.execute(
+        "SELECT l.from_id FROM entry_links l JOIN entries e ON e.id = l.to_id "
+        "WHERE l.rel_type = 'retracts' AND e.state = 'draft'"
+    )}
+
+
 def _propose_validated_tx(
     con: sqlite3.Connection,
     entry: dict,
@@ -1911,6 +1919,10 @@ def _propose_validated_tx(
         src_taint = taint_for_origin(entry["origin"]) | declared_lineage_taint
         status = "updated_draft"
     elif existing["state"] == "superseded":
+        if eid in _draft_retractions_ro(con):
+            raise ES.EntryValidationError(
+                "Cannot reopen a retraction protecting a draft. Review the draft or use distinct proposal text."
+            )
         # superseded -> reopen cleanly as draft; preserve full prior effective IFC taint mask
         # (including UNVERIFIED_INFERRED & EXTERNAL_UNTRUSTED) and purge outcomes + skill receipts.
         prior_ifc = evaluate_entry_ifc_ro(con, eid)

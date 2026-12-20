@@ -1,0 +1,38 @@
+{
+  "wrap-base.py": {
+    "url": "https://raw.githubusercontent.com/python/cpython/eb97b9211e7c99841d6cae8c63893b3525d5a401/Lib/textwrap.py",
+    "sha256": "1c77f6f23a57bc4494c9d81d1e8d2cfb9cda241bf6d71b7db0af963ba9ad0190"
+  },
+  "wrap-first.py": {
+    "url": "https://raw.githubusercontent.com/python/cpython/b81c833ab51fb7d7f0f8eaace37f60ef7455aa85/Lib/textwrap.py",
+    "sha256": "e1541a31ac906294f915cadd0d780e1e5b256dc1897b560cdaf3fbf46d104cf0"
+  },
+  "wrap-tests.py": {
+    "url": "https://raw.githubusercontent.com/python/cpython/b81c833ab51fb7d7f0f8eaace37f60ef7455aa85/Lib/test/test_textwrap.py",
+    "sha256": "72e5da91dbb14d19811eb3daf529abe62e7ccbab3bc3bb313fbe3cd08f4e9a0f"
+  },
+  "wrap-end-tests.py": {
+    "url": "https://raw.githubusercontent.com/python/cpython/1c598e04361dbfc9cf465f3a02f83715c11b028c/Lib/test/test_textwrap.py",
+    "sha256": "e9f9d41bebad018baa8647210040fda75b97c547b4b320ee3a99addd63a986e2"
+  },
+  "ansi-base.py": {
+    "url": "https://raw.githubusercontent.com/tartley/colorama/dda8691f188dd906481015a7a5f043643d69e65d/colorama/ansi.py",
+    "sha256": "b2928ef63a97001f4f3808fa3376d92eb7427fe5bdc1455e0c2a85ebae16486b"
+  },
+  "ansi-init.py": {
+    "url": "https://raw.githubusercontent.com/tartley/colorama/dda8691f188dd906481015a7a5f043643d69e65d/colorama/__init__.py",
+    "sha256": "780046d1a47c2fef097c889fb66be2c6b0d9bea1dac01eca208c6245d2ac8b59"
+  },
+  "ansi-first.py": {
+    "url": "https://raw.githubusercontent.com/tartley/colorama/16d1399d2131934a6abee86a820aecf4727f1bf1/colorama/ansi.py",
+    "sha256": "189322d54088402daa4df9edaadbf521c4e471b5aef27291cc0d01412343b9a5"
+  },
+  "ansi-end-init.py": {
+    "url": "https://raw.githubusercontent.com/tartley/colorama/16d1399d2131934a6abee86a820aecf4727f1bf1/colorama/__init__.py",
+    "sha256": "edf5119f3e45937691c2527834274669140229308783563dc46675c4e05d1c93"
+  },
+  "ansi-end.py": {
+    "url": "https://raw.githubusercontent.com/tartley/colorama/543f99a113873896fc16819d35e0f76c9245c9bd/colorama/ansi.py",
+    "sha256": "f51fe78acdc233c29da448c7787562c2151cdef38ac15372b826b29fbf6be982"
+  }
+}

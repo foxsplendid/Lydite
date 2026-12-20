@@ -154,9 +154,12 @@ def run_gc(
                     "SELECT * FROM entries WHERE state IN ('rejected', 'superseded', 'stale', 'confirmed') "
                     "ORDER BY id ASC"
                 ).fetchall()
+                protected = store._draft_retractions_ro(con)
                 for row in rows:
                     rdict = dict(row)
                     eid = rdict["id"]
+                    if rdict["state"] == "superseded" and eid in protected:
+                        continue
                     if rdict["state"] == "confirmed":
                         if eid not in drifted_reasons:
                             continue
@@ -223,8 +226,11 @@ def run_gc(
                 ).fetchall()
                 to_archive: list[tuple[dict, str]] = []
                 by_state = {"rejected": 0, "superseded": 0, "stale": 0}
+                protected = store._draft_retractions_ro(con)
                 for row in rows:
                     rdict = dict(row)
+                    if rdict["state"] == "superseded" and rdict["id"] in protected:
+                        continue
                     ref_ts = _candidate_ref_ts(
                         rdict,
                         now_ts=now_ts,

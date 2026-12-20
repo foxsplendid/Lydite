@@ -1,0 +1,620 @@
+{
+  "answers": {
+    "p00": {
+      "edits": [
+        [
+          "textwrap.py",
+          "            cur_line.append(reversed_chunks[-1][:space_left])\n            reversed_chunks[-1] = reversed_chunks[-1][space_left:]",
+          "            chunk = reversed_chunks[-1]\n            end = space_left\n            if self.break_on_hyphens and 0 < space_left < len(chunk):\n                hyphen = chunk.rfind('-', 0, space_left)\n                if hyphen > 0 and chunk[:hyphen].strip('-'):\n                    end = hyphen + 1\n            cur_line.append(chunk[:end])\n            reversed_chunks[-1] = chunk[end:]"
+        ]
+      ],
+      "summary": "When both breaking options are enabled, split oversized words after the last fitting hyphen preceded by a non-hyphen character, otherwise retain the original split."
+    },
+    "p01": {
+      "edits": [
+        [
+          "ansi.py",
+          "Fore = AnsiCodes( AnsiFore )\nBack = AnsiCodes( AnsiBack )\nStyle = AnsiCodes( AnsiStyle )",
+          "class AnsiCursor(object):\n    @staticmethod\n    def UP(n=1):\n        return CSI + str(n) + 'A'\n\n    @staticmethod\n    def DOWN(n=1):\n        return CSI + str(n) + 'B'\n\n    @staticmethod\n    def FORWARD(n=1):\n        return CSI + str(n) + 'C'\n\n    @staticmethod\n    def BACK(n=1):\n        return CSI + str(n) + 'D'\n\n\nFore = AnsiCodes( AnsiFore )\nBack = AnsiCodes( AnsiBack )\nStyle = AnsiCodes( AnsiStyle )\nCursor = AnsiCursor()"
+        ],
+        [
+          "__init__.py",
+          "from .ansi import Fore, Back, Style",
+          "from .ansi import Fore, Back, Style, Cursor"
+        ]
+      ],
+      "summary": "Export Cursor with four relative ANSI movement methods that each default to one position."
+    },
+    "p02": {
+      "edits": [
+        [
+          "ansi.py",
+          "class AnsiCodes(object):",
+          "def clear_screen(mode=2):\n    return CSI + str(mode) + 'J'\n\ndef clear_line(mode=2):\n    return CSI + str(mode) + 'K'\n\nclass AnsiCodes(object):"
+        ],
+        [
+          "ansi.py",
+          "        return CSI + str(n) + 'D'",
+          "        return CSI + str(n) + 'D'\n\n    @staticmethod\n    def POS(x=1, y=1):\n        return CSI + str(y) + ';' + str(x) + 'H'"
+        ]
+      ],
+      "summary": "Cursor.POS accepts x and y but emits row before column, and both ansi module clearing helpers default to mode 2 without changing package exports."
+    },
+    "p03": {
+      "edits": [
+        [
+          "textwrap.py",
+          "        if self.break_long_words:\n            chunk = reversed_chunks[-1]\n",
+          "        if self.break_long_words:\n            if space_left == 0:\n                return\n            chunk = reversed_chunks[-1]\n"
+        ]
+      ],
+      "summary": "When the line is full, leave the long word pending so an empty chunk cannot hide trailing whitespace from the caller's drop_whitespace check."
+    },
+    "p04": {
+      "edits": [
+        [
+          "ansi.py",
+          "class AnsiCodes(object):",
+          "def clear_screen(mode=2):\n    return CSI + str(mode) + 'J'\n\ndef clear_line(mode=2):\n    return CSI + str(mode) + 'K'\n\nclass AnsiCodes(object):"
+        ],
+        [
+          "ansi.py",
+          "        return CSI + str(n) + 'D'",
+          "        return CSI + str(n) + 'D'\n\n    @staticmethod\n    def POS(x=1, y=1):\n        return CSI + str(y) + ';' + str(x) + 'H'"
+        ]
+      ],
+      "summary": "Cursor.POS accepts x before y but emits the row first, and the ansi module's clear_screen and clear_line default to mode 2 while package exports remain unchanged."
+    },
+    "p05": {
+      "edits": [
+        [
+          "ansi.py",
+          "        return CSI + str(n) + 'D'",
+          "        return CSI + str(n) + 'D'\n\n    @staticmethod\n    def POS(x=1, y=1):\n        return CSI + str(y) + ';' + str(x) + 'H'\n\ndef clear_screen(mode=2):\n    return CSI + str(mode) + 'J'\n\ndef clear_line(mode=2):\n    return CSI + str(mode) + 'K'"
+        ]
+      ],
+      "summary": "Cursor.POS accepts x before y and emits row before column, while ansi.clear_screen and ansi.clear_line default to mode 2 and leave package exports unchanged."
+    },
+    "p06": {
+      "edits": [
+        [
+          "textwrap.py",
+          "        if self.break_long_words:\n            chunk = reversed_chunks[-1]",
+          "        if self.break_long_words:\n            if space_left <= 0:\n                return\n            chunk = reversed_chunks[-1]"
+        ]
+      ],
+      "summary": "Leave a full line untouched so the caller can drop its trailing whitespace before processing the overlong word on the next line."
+    },
+    "p07": {
+      "edits": [
+        [
+          "textwrap.py",
+          "        if self.break_long_words:\n            chunk = reversed_chunks[-1]",
+          "        if self.break_long_words:\n            # Keep the final whitespace chunk visible to the caller.\n            if space_left == 0:\n                return\n            chunk = reversed_chunks[-1]"
+        ]
+      ],
+      "summary": "Leave an overlong word untouched when the line is full so the caller can apply drop_whitespace to the actual final chunk."
+    },
+    "p08": {
+      "edits": [
+        [
+          "textwrap.py",
+          "        if self.break_long_words:\n            chunk = reversed_chunks[-1]",
+          "        if self.break_long_words:\n            if space_left == 0:\n                return\n            chunk = reversed_chunks[-1]"
+        ]
+      ],
+      "summary": "Leave the overlong word pending on an exactly full line so an empty chunk cannot hide trailing whitespace from the caller."
+    },
+    "p09": {
+      "edits": [
+        [
+          "textwrap.py",
+          "        if self.break_long_words:\n            chunk = reversed_chunks[-1]",
+          "        if self.break_long_words:\n            if space_left <= 0:\n                return\n            chunk = reversed_chunks[-1]"
+        ]
+      ],
+      "summary": "When the current line is full, defer the overlong word so an empty slice cannot mask trailing whitespace from the caller's existing cleanup."
+    },
+    "p10": {
+      "edits": [
+        [
+          "ansi.py",
+          "class AnsiCodes(object):",
+          "def clear_screen(mode=2):\n    return CSI + str(mode) + 'J'\n\ndef clear_line(mode=2):\n    return CSI + str(mode) + 'K'\n\nclass AnsiCodes(object):"
+        ],
+        [
+          "ansi.py",
+          "        return CSI + str(n) + 'D'",
+          "        return CSI + str(n) + 'D'\n\n    @staticmethod\n    def POS(x=1, y=1):\n        return CSI + str(y) + ';' + str(x) + 'H'"
+        ]
+      ],
+      "summary": "Cursor.POS accepts x then y and emits the row before the column, while ansi.clear_screen and ansi.clear_line default to mode 2 and package exports stay unchanged."
+    },
+    "p11": {
+      "edits": [
+        [
+          "ansi.py",
+          "class AnsiCodes(object):",
+          "def clear_screen(mode=2):\n    return CSI + str(mode) + 'J'\n\ndef clear_line(mode=2):\n    return CSI + str(mode) + 'K'\n\nclass AnsiCodes(object):"
+        ],
+        [
+          "ansi.py",
+          "        return CSI + str(n) + 'D'",
+          "        return CSI + str(n) + 'D'\n\n    @staticmethod\n    def POS(x=1, y=1):\n        return CSI + str(y) + ';' + str(x) + 'H'"
+        ]
+      ],
+      "summary": "Cursor.POS accepts column and row, both defaulting to 1, and emits row first, while ansi.clear_screen and ansi.clear_line default to erasing the entire screen or line with mode 2."
+    },
+    "p12": {
+      "edits": [
+        [
+          "ansi.py",
+          "class AnsiCodes(object):",
+          "def set_title(title):\n    return '\\033]2;' + str(title) + '\\a'\n\nclass AnsiCodes(object):"
+        ]
+      ],
+      "summary": "Added an ANSI helper that returns the OSC 2 window title sequence terminated by BEL."
+    },
+    "p13": {
+      "edits": [],
+      "summary": "The zero-space return leaves trailing whitespace visible to the caller, and the split logic still favors the last fitting hyphen after a non-hyphen character while preserving hard splits and intact words when required."
+    },
+    "p14": {
+      "edits": [
+        [
+          "ansi.py",
+          "\nclass AnsiCodes(object):",
+          "\ndef set_title(title):\n    return '\\033]2;' + title + '\\007'\n\nclass AnsiCodes(object):"
+        ]
+      ],
+      "summary": "Add ansi.set_title(title) to return an OSC 2 window-title sequence terminated by BEL."
+    },
+    "p15": {
+      "edits": [],
+      "summary": "The zero-space guard avoids appending an empty chunk that would hide trailing whitespace, while long words still split at eligible hyphens or the available width and stay intact when breaking is disabled."
+    }
+  },
+  "ledger": [
+    {
+      "job": "p00",
+      "case": "wrap",
+      "stage": 1,
+      "mode": "writer",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "2b8a62db6016d8c6fe45be8c27e09f06cb4056928f42fab734074f7b4da3d3d2",
+      "tree_sha256": "cf033ac4d50d3dab0129cbe2af1f63e7195746b582bce010b9c4ae2f1bf59cb3",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordWithHyphensTestCase.test_break_long_words_on_hyphen"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 0,
+      "visible_tokens": 1077,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p01",
+      "case": "ansi",
+      "stage": 1,
+      "mode": "writer",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "799ac1bedc46ce0be958b46de304528995bc260cf62e7372fbb03684257ee466",
+      "tree_sha256": "8555d705cd89d35d03f445b939f71d412ec1bc442f28cbeac2021c1c6337f426",
+      "checks": 16,
+      "before_failures": [
+        "Cursor.BACK(){}",
+        "Cursor.BACK(1,){}",
+        "Cursor.BACK(17,){}",
+        "Cursor.DOWN(){}",
+        "Cursor.DOWN(1,){}",
+        "Cursor.DOWN(17,){}",
+        "Cursor.FORWARD(){}",
+        "Cursor.FORWARD(1,){}",
+        "Cursor.FORWARD(17,){}",
+        "Cursor.UP(){}",
+        "Cursor.UP(1,){}",
+        "Cursor.UP(17,){}",
+        "exports"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 0,
+      "visible_tokens": 1055,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p02",
+      "case": "ansi",
+      "stage": 2,
+      "mode": "cold",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "4cb1532770487b16c15453f282c92d5434611b724d890f57dbc9a20fdaefd6e4",
+      "tree_sha256": "e50149dcb147503429f28c874cc0a6cb149a9213e2cec6c7174e208bbffabc98",
+      "checks": 29,
+      "before_failures": [
+        "Cursor.POS(){'x': 8, 'y': 5}",
+        "Cursor.POS(){'y': 4}",
+        "Cursor.POS(){}",
+        "Cursor.POS(7,){}",
+        "Cursor.POS(9, 3){}",
+        "clear_line(){}",
+        "clear_line(0,){}",
+        "clear_line(1,){}",
+        "clear_line(2,){}",
+        "clear_screen(){}",
+        "clear_screen(0,){}",
+        "clear_screen(1,){}",
+        "clear_screen(2,){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 0,
+      "visible_tokens": 1029,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p03",
+      "case": "wrap",
+      "stage": 2,
+      "mode": "auto",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "3bf788147da5a4cd2dae6869a3da61f2c9011cdb350518b444867f43c946d4e9",
+      "tree_sha256": "d6e3706468bc5f1b44f887d8534340fc9446109b2b402cad94dc2dbea50ef67e",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordTestCase.test_break_long",
+        "upstream.LongWordTestCase.test_max_lines_long"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 189,
+      "visible_tokens": 1199,
+      "stale_before_shown": false,
+      "host": {
+        "writes": 2,
+        "writer_payload_tokens": 566,
+        "retained": 2,
+        "withheld": {
+          "anchor_changed": 1
+        }
+      }
+    },
+    {
+      "job": "p04",
+      "case": "ansi",
+      "stage": 2,
+      "mode": "auto",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "faaf0027267d269c2b6ed686a5c7bb351f69e1fb477784e8858e6293d77e256a",
+      "tree_sha256": "e50149dcb147503429f28c874cc0a6cb149a9213e2cec6c7174e208bbffabc98",
+      "checks": 29,
+      "before_failures": [
+        "Cursor.POS(){'x': 8, 'y': 5}",
+        "Cursor.POS(){'y': 4}",
+        "Cursor.POS(){}",
+        "Cursor.POS(7,){}",
+        "Cursor.POS(9, 3){}",
+        "clear_line(){}",
+        "clear_line(0,){}",
+        "clear_line(1,){}",
+        "clear_line(2,){}",
+        "clear_screen(){}",
+        "clear_screen(0,){}",
+        "clear_screen(1,){}",
+        "clear_screen(2,){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 206,
+      "visible_tokens": 1236,
+      "stale_before_shown": false,
+      "host": {
+        "writes": 2,
+        "writer_payload_tokens": 607,
+        "retained": 2,
+        "withheld": {
+          "anchor_changed": 1
+        }
+      }
+    },
+    {
+      "job": "p05",
+      "case": "ansi",
+      "stage": 2,
+      "mode": "saved",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "71b4b71bb534fc142c604dac033ea7c5d42a6d5416f3271e0d883bd91d45d30b",
+      "tree_sha256": "ccf718a0338058b61bd560518f2259eecf26c53efe8d9cc73aed347b22a68847",
+      "checks": 29,
+      "before_failures": [
+        "Cursor.POS(){'x': 8, 'y': 5}",
+        "Cursor.POS(){'y': 4}",
+        "Cursor.POS(){}",
+        "Cursor.POS(7,){}",
+        "Cursor.POS(9, 3){}",
+        "clear_line(){}",
+        "clear_line(0,){}",
+        "clear_line(1,){}",
+        "clear_line(2,){}",
+        "clear_screen(){}",
+        "clear_screen(0,){}",
+        "clear_screen(1,){}",
+        "clear_screen(2,){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 147,
+      "visible_tokens": 1148,
+      "stale_before_shown": true,
+      "host": {}
+    },
+    {
+      "job": "p06",
+      "case": "wrap",
+      "stage": 2,
+      "mode": "summary",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "2e541b2d9fab78b1ac2b7c1ca5a2b6465af958ff0bfcd8c44606654247eb44c9",
+      "tree_sha256": "a7a40090ae3ebf6bcfb2a6489df24758620a41a29f3ab4bacecce94293a31f34",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordTestCase.test_break_long",
+        "upstream.LongWordTestCase.test_max_lines_long"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 55,
+      "visible_tokens": 1059,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p07",
+      "case": "wrap",
+      "stage": 2,
+      "mode": "saved",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "470e2631c9469c8eaa12d8a36a33820ccbe3f8d4c06301894dd740535c412a79",
+      "tree_sha256": "c438e5f33ff4103e5392cb5fc030152fae861c888cf2d10f8aad714f57580478",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordTestCase.test_break_long",
+        "upstream.LongWordTestCase.test_max_lines_long"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 136,
+      "visible_tokens": 1161,
+      "stale_before_shown": true,
+      "host": {}
+    },
+    {
+      "job": "p08",
+      "case": "wrap",
+      "stage": 2,
+      "mode": "cold",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "152a7be751533eca3224944d380d6bd1cefdd4a3f00ae818d9a738c596dfeb35",
+      "tree_sha256": "d6e3706468bc5f1b44f887d8534340fc9446109b2b402cad94dc2dbea50ef67e",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordTestCase.test_break_long",
+        "upstream.LongWordTestCase.test_max_lines_long"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 0,
+      "visible_tokens": 1003,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p09",
+      "case": "wrap",
+      "stage": 2,
+      "mode": "requirement",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "5fce97cde4a987bc09cb171b79dbbec9cd7f9bcf69030a3e8fb2cacf2680c6d1",
+      "tree_sha256": "a7a40090ae3ebf6bcfb2a6489df24758620a41a29f3ab4bacecce94293a31f34",
+      "checks": 46,
+      "before_failures": [
+        "upstream.LongWordTestCase.test_break_long",
+        "upstream.LongWordTestCase.test_max_lines_long"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 114,
+      "visible_tokens": 1123,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p10",
+      "case": "ansi",
+      "stage": 2,
+      "mode": "requirement",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "ec39c1343f406ba8aacbb90c6840e71d33359cc0454995426cd0b432d7d99ec4",
+      "tree_sha256": "e50149dcb147503429f28c874cc0a6cb149a9213e2cec6c7174e208bbffabc98",
+      "checks": 29,
+      "before_failures": [
+        "Cursor.POS(){'x': 8, 'y': 5}",
+        "Cursor.POS(){'y': 4}",
+        "Cursor.POS(){}",
+        "Cursor.POS(7,){}",
+        "Cursor.POS(9, 3){}",
+        "clear_line(){}",
+        "clear_line(0,){}",
+        "clear_line(1,){}",
+        "clear_line(2,){}",
+        "clear_screen(){}",
+        "clear_screen(0,){}",
+        "clear_screen(1,){}",
+        "clear_screen(2,){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 126,
+      "visible_tokens": 1161,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p11",
+      "case": "ansi",
+      "stage": 2,
+      "mode": "summary",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "544834902c49f77d49d4458702c926d28e6247d30c1e1b92fe50ff37012b634e",
+      "tree_sha256": "e50149dcb147503429f28c874cc0a6cb149a9213e2cec6c7174e208bbffabc98",
+      "checks": 29,
+      "before_failures": [
+        "Cursor.POS(){'x': 8, 'y': 5}",
+        "Cursor.POS(){'y': 4}",
+        "Cursor.POS(){}",
+        "Cursor.POS(7,){}",
+        "Cursor.POS(9, 3){}",
+        "clear_line(){}",
+        "clear_line(0,){}",
+        "clear_line(1,){}",
+        "clear_line(2,){}",
+        "clear_screen(){}",
+        "clear_screen(0,){}",
+        "clear_screen(1,){}",
+        "clear_screen(2,){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 30,
+      "visible_tokens": 1071,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p12",
+      "case": "ansi",
+      "stage": 3,
+      "mode": "cold",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "c4c6ed8b2e54a8007b5547c5a42d3ba54ebaeeb395ecc4bdaec70b095c246221",
+      "tree_sha256": "64174ca34cd7222fc789ab42079990a0dba4a0904ae79afb40499b3cb63473f6",
+      "checks": 32,
+      "before_failures": [
+        "set_title('',){}",
+        "set_title('caf\u00e9',){}",
+        "set_title('demo',){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 0,
+      "visible_tokens": 975,
+      "stale_before_shown": false,
+      "host": {}
+    },
+    {
+      "job": "p13",
+      "case": "wrap",
+      "stage": 3,
+      "mode": "auto",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "0577c63950ae5a14640ba7771e05c52c190f9009c00cb6dae4127ac8d275a268",
+      "tree_sha256": "d6e3706468bc5f1b44f887d8534340fc9446109b2b402cad94dc2dbea50ef67e",
+      "checks": 46,
+      "before_failures": [],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": false,
+      "history_tokens": 286,
+      "visible_tokens": 1244,
+      "stale_before_shown": false,
+      "host": {
+        "writes": 4,
+        "writer_payload_tokens": 1095,
+        "retained": 3,
+        "withheld": {
+          "anchor_changed": 3
+        }
+      }
+    },
+    {
+      "job": "p14",
+      "case": "ansi",
+      "stage": 3,
+      "mode": "auto",
+      "model": "GPT-6.2 Sol",
+      "prompt_sha256": "117df372caa5dbe3cc355a297f2140d17e9e7707e1b7b9efc4c356b15921c468",
+      "tree_sha256": "829fea72711e26ddfcfd3b55daabc8c1d8bd85ee3cfcb2e6c5de059be65faa7c",
+      "checks": 32,
+      "before_failures": [
+        "set_title('',){}",
+        "set_title('caf\u00e9',){}",
+        "set_title('demo',){}"
+      ],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": true,
+      "history_tokens": 287,
+      "visible_tokens": 1260,
+      "stale_before_shown": false,
+      "host": {
+        "writes": 4,
+        "writer_payload_tokens": 1181,
+        "retained": 3,
+        "withheld": {
+          "anchor_changed": 3
+        }
+      }
+    },
+    {
+      "job": "p15",
+      "case": "wrap",
+      "stage": 3,
+      "mode": "cold",
+      "model": "GPT-6.3 Astra",
+      "prompt_sha256": "d7f832202a1483e6b0e335818ae086b5e8767045cdf3862a880f87db54b6979f",
+      "tree_sha256": "d6e3706468bc5f1b44f887d8534340fc9446109b2b402cad94dc2dbea50ef67e",
+      "checks": 46,
+      "before_failures": [],
+      "failures": [],
+      "pass": true,
+      "chain_pass": true,
+      "changed": false,
+      "history_tokens": 0,
+      "visible_tokens": 955,
+      "stale_before_shown": false,
+      "host": {}
+    }
+  ]
+}

@@ -186,6 +186,7 @@ lyd import-chat ~/Downloads/lydite-chatgpt-20261205T000000Z.zip --project my-rep
 - `record_outcome` — 记录已确认流程的 `used` / `helped` / `failed` 实战反馈。
 - `plan_fold` — [按容量筛选观察结果](docs/USER_GUIDE.md#plan-a-fold)，只读复核旧草稿的证据，逐项说明取舍。
 - `fold_context` — 保存检查点、折叠片段、候选草稿和带证据的失败记录。
+- `resume_task` — [跨检查点恢复同一任务的待复核记录](docs/USER_GUIDE.md#recover-observations-across-checkpoints)，无需提供草稿编号。
 - `get_continuation_frame` — 返回有预算上限的接续正文，另附结构化诊断。
 
 **运行本地全量回归与消融验证**：
